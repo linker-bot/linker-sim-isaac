@@ -34,6 +34,12 @@ uv run linker-sim-isaac doctor
 
 所有命令都通过 `uv run` 在本目录的环境中运行；也可以在每个终端中先执行一次 `source .venv/bin/activate`，之后省去 `uv run`。
 
+## 工作站架构
+
+![手动操控、预训练策略和自定义任务共用 LW-v0 工作站；工作站负责配置场景资产、双臂和双手的动作以及物理仿真。](../images/workstation-architecture-zh.gif)
+
+如果你在无显示器的 NVIDIA 服务器上运行，可直接使用[第一个无窗口 Python 示例](../environment.md#a-first-script)。桌面用户可以继续下面的 Playground 操作。
+
 ## 3. Playground：手动操作机器人
 
 ```bash
