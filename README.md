@@ -29,12 +29,12 @@ cd linker-sim-isaac
 ./install.sh                              # installs into .venv and checks a headless simulation
 ```
 
-If `install.sh` installed uv, open a new terminal (or `source ~/.local/bin/env`) before
-the `uv run` commands.
+If the installer added uv, run `source ~/.local/bin/env` in this terminal. Run the
+commands below from the cloned repository. If you open a new terminal, return to that folder first.
 
 | Available display | First run | Expected result |
 | --- | --- | --- |
-| Headless NVIDIA server | Run the [first Python script](docs/environment.md#a-first-script) in the project environment | 16 workstations step for 10 simulated seconds and the policy observation has shape `(16, 52)` |
+| Headless NVIDIA server | `uv run python examples/first_sim.py` | `Completed 600 steps; policy observation shape: (16, 52)` |
 | Desktop with a display | `uv run linker-sim-isaac play` | A window opens for keyboard and mouse control |
 | Desktop with a display | `uv run linker-sim-isaac gallery run ycb-grasp` | The policy and object files download on first use, then the grasp viewer opens |
 

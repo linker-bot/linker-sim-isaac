@@ -8,21 +8,15 @@ and hands are commanded. [api.md](api.md) lists every name.
 
 ## A first script
 
-```python
-from linker_sim_isaac import workstation  # first: prepares the physics engine for Isaac Lab
-import gymnasium as gym
-from isaaclab.app import launch_simulation
+Run [the example](../examples/first_sim.py) from the repository root:
 
-cfg = workstation.LWv0EnvCfg()
-cfg.scene.num_envs = 16
-with launch_simulation(cfg, {"headless": True}):
-    env = gym.make("Linker-LW-v0", cfg=cfg).unwrapped
-    obs, _ = env.reset()
-    print(obs["policy"].shape)  # (16, 52): joint positions and velocities of both units
-    for _ in range(600):  # 10 s at 60 actions per second
-        obs, reward, terminated, truncated, info = env.step(workstation.home_action(env))
-    env.close()
+```bash
+uv run python examples/first_sim.py
 ```
+
+It holds 16 workstations at their home pose for ten simulated seconds. After the
+last step and shutdown, the example prints `Completed 600 steps; policy observation shape: (16, 52)`.
+The 52 values are joint positions and velocities for both arm and hand units.
 
 Import linker-sim-isaac before Isaac Lab: `linker_sim_isaac.workstation` (and `arm`, `hand`) call
 `linker_sim_isaac.bootstrap()`, which prepares the pinned physics engine (Newton 1.8 with

@@ -20,17 +20,29 @@ cd linker-sim-isaac
 
 `install.sh` 先检查上述要求，在需要时把 uv（Python 包管理器）安装到 `~/.local/bin`，再把 Python 3.12、Isaac Lab 3.0 和物理引擎按 `uv.lock` 中锁定的版本安装到本目录的 `.venv` 中（首次需下载约 4 GB），最后运行 `linker-sim-isaac doctor`。
 
-如果安装程序安装了 uv，当前终端还找不到它（`uv: command not found`）：打开一个新终端，或运行 `source ~/.local/bin/env`。
+如果安装程序刚装好 uv，在当前终端运行 `source ~/.local/bin/env`。以下命令从克隆的仓库根目录执行；如果另开终端，请先回到这个目录。
 
 LW-v0 的机器人模型文件随安装一起装好：来自 [linker-sim-assets](https://github.com/linker-bot/linker-sim-assets) 的软件包 `linker-lw-v0`，版本标签 `v1.0.0`。
 
 ## 2. 检查
+
+安装脚本已运行过 `doctor`。需要复查时执行：
 
 ```bash
 uv run linker-sim-isaac doctor
 ```
 
 它报告已安装的版本、GPU 和引擎补丁；检查通过后，再仿真 LW-v0 一秒钟。每项检查显示 `ok` 或 `FAIL` 及原因；全部通过时最后一行是 `All checks passed.`，有失败时退出码为 1。第一次运行还会编译 GPU 内核（约一分钟，之后有缓存）。
+
+**无显示器的 NVIDIA 服务器**可以直接运行[首个仿真示例](../../examples/first_sim.py)：
+
+```bash
+uv run python examples/first_sim.py
+```
+
+16 个工作站保持初始姿态，仿真推进 10 秒。完成后会输出 `Completed 600 steps; policy observation shape: (16, 52)`。
+
+**有显示器的桌面**可以继续第 3 节，打开 Playground 后按 I 或 K，观察机械臂是否跟随掌心目标移动。
 
 所有命令都通过 `uv run` 在本目录的环境中运行；也可以在每个终端中先执行一次 `source .venv/bin/activate`，之后省去 `uv run`。
 
