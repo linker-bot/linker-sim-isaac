@@ -38,6 +38,12 @@ commands below from the cloned repository. If you open a new terminal, return to
 | Desktop with a display | `uv run linker-sim-isaac play` | A window opens for keyboard and mouse control |
 | Desktop with a display | `uv run linker-sim-isaac gallery run ycb-grasp` | The policy and object files download on first use, then the grasp viewer opens |
 
+## Workstation architecture
+
+![Interactive control, pretrained policies and custom tasks share the LW-v0 workstation, which configures scene assets, arm and hand actions, and physics.](docs/images/workstation-architecture-en.gif)
+
+See the [LW-v0 environment](docs/environment.md) for scene and control details, or the [task template](templates/task/README.md) to build on this environment.
+
 ## Documentation
 
 - [Getting started](docs/getting-started.md): install, the playground, the gallery
