@@ -9,7 +9,7 @@ description = "The Linker LW-v0 workstation for Isaac Lab"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
-license-files = ["LICENSE", "NOTICE", "src/linker_sim_isaac/NOTICE"]
+license-files = ["LICENSE", "NOTICE"]
 authors = [{name = "Ryan Zhou"}]
 # The engine is pinned exactly; see src/linker_sim_isaac/engine.py for why it differs from
 # the Newton version Isaac Lab 3.0 was released with.

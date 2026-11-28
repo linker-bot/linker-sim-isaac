@@ -2,87 +2,79 @@
 
 # linker-sim-isaac
 
-The repository, distribution and command share the name `linker-sim-isaac`.
-In Python, use `import linker_sim_isaac`.
+English · [中文快速入门](docs/zh-CN/README.md)
 
-An Isaac Lab extension providing one Linker workstation, **LW-v0**: two AR5 arms with O6
-hands, a table and three cameras, behaving like the real robot. The robot's files, its
-drives, the real controller's motion limits and one physics setup are built in. Simulation
-models these constraints; task performance still needs validation on the real workstation.
+Simulate the **Linker LW-v0** workstation in Isaac Lab: two AR5 robot arms, each with an
+O6 hand and a wrist camera, plus an overhead camera and a shared table. The simulation uses
+the workstation’s drive parameters and controller motion limits. Validate task performance
+on the physical workstation before deployment.
 
-Use it to
-
-- **drive the robot** by hand in the playground (`linker-sim-isaac play`);
-- **run pretrained policies** from the gallery (`linker-sim-isaac gallery run ycb-grasp`);
-- **write your own tasks** and train on them with Isaac Lab's trainers (`templates/task/`).
-
-For the earlier Mirror and Kaleidoscope commands, see the [v1.0.0 documentation](https://github.com/linker-bot/linker-sim-isaac/tree/v1.0.0#readme).
+- [Drive the arms and hands](docs/getting-started.md#2-drive-the-robot-the-playground) with the keyboard and mouse.
+- [Run the pretrained grasp policy](docs/getting-started.md#3-run-a-pretrained-policy-the-gallery) on YCB objects. The `ycb-grasp` weights are for **non-commercial research only**. See the [entry manifest](policy-gallery/ycb-grasp/manifest.yaml).
+- [Build your own task](templates/task/README.md) by adapting the scene, observations and rewards in the task template.
 
 ## Quick start
 
-Needs Linux (x86_64 or aarch64) with glibc 2.35 or newer (Ubuntu 22.04 or newer), git, an NVIDIA GPU with
-driver 580 or newer and 10 GB of free disk ([requirements](docs/requirements.md)).
+Choose the path for your machine before installing:
+
+| Machine | First run |
+| --- | --- |
+| Linux with an NVIDIA GPU and a display | Drive the robot in the playground or try the grasp policy. |
+| Linux with an NVIDIA GPU over SSH, without a display | Run the headless Python example. |
+| CPU only | Use [linker-sim-mujoco](https://github.com/linker-bot/linker-sim-mujoco) to simulate LW-v0 with MuJoCo. |
+
+For the Isaac Lab paths, you need Linux x86_64 or aarch64, glibc 2.35 or newer
+(e.g. Ubuntu 22.04), NVIDIA driver 580 or newer, and Git. Allow about **4 GB to download**
+and **10 GB of free disk space**. See the [full requirements](docs/requirements.md).
 
 ```bash
 git clone https://github.com/linker-bot/linker-sim-isaac.git
 cd linker-sim-isaac
-./install.sh                              # installs into .venv and checks a headless simulation
+./install.sh
 ```
 
-If the installer added uv, run `source ~/.local/bin/env` in this terminal. Run the
-commands below from the cloned repository. If you open a new terminal, return to that folder first.
+The installer creates `.venv` and runs a one-second headless simulation. Look for
+`All checks passed.` in the doctor output. If the installer added uv, run
+`source ~/.local/bin/env` in this terminal. Run the commands below from the cloned
+repository. If you open a new terminal, return to that directory first.
 
-| Available display | First run | Expected result |
+| Try it | Command | What to look for |
 | --- | --- | --- |
-| Headless NVIDIA server | `uv run python examples/first_sim.py` | `Completed 600 steps; policy observation shape: (16, 52)` |
-| Desktop with a display | `uv run linker-sim-isaac play` | A window opens for keyboard and mouse control |
-| Desktop with a display | `uv run linker-sim-isaac gallery run ycb-grasp` | The policy and object files download on first use, then the grasp viewer opens |
+| Headless simulation | `uv run python examples/first_sim.py` | After 600 steps: `Completed 600 steps; policy observation shape: (16, 52)`. |
+| Manual control | `uv run linker-sim-isaac play` | A workstation and a box appear. Press I or K to move the palm target and watch the arm follow. |
+| Grasp demo | `uv run linker-sim-isaac gallery run ycb-grasp` | Choose an object, press **Drop**, wait for it to settle, then press **Grasp**. The left hand attempts to lift it. |
 
 ## Workstation architecture
 
 ![Interactive control, pretrained policies and custom tasks share the LW-v0 workstation, which configures scene assets, arm and hand actions, and physics.](docs/images/workstation-architecture-en.gif)
 
-See the [LW-v0 environment](docs/environment.md) for scene and control details, or the [task template](templates/task/README.md) to build on this environment.
+To write a Python script, start with [the headless example](examples/first_sim.py).
+It imports `workstation` from `linker_sim_isaac` before loading the simulator.
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md): install, the playground, the gallery
-- [The LW-v0 environment](docs/environment.md): the scene, frames, arm and hand commands,
-  objects, cameras, in your own scripts
-- [The task template](templates/task/README.md): your own task, as your own project
-- [The policy gallery](docs/gallery.md): the entries, and how to write one
-- [API reference](docs/api.md): everything linker-sim-isaac provides, and what stays stable
-- [Requirements](docs/requirements.md), [troubleshooting](docs/getting-started.md#troubleshooting)
-- [Development and validation](docs/development.md), [changelog](CHANGELOG.md)
-- [中文快速入门](docs/zh-CN/README.md)
+- [Getting started and troubleshooting](docs/getting-started.md) covers installation, playground controls and the grasp demo.
+- [The LW-v0 environment](docs/environment.md) describes the scene, coordinate frames, arm and hand commands, objects and cameras.
+- [The policy gallery](docs/gallery.md) explains how to run and publish gallery entries.
+- [API reference](docs/api.md) defines the public Python interfaces covered by semantic versioning from 2.0.0.
+- [Development and validation](docs/development.md) lists the CPU, wheel, GPU and viewer checks.
 
-## Develop
+## Versions
 
-```bash
-uv sync --locked --group dev
-uv run --no-sync ruff check .
-uv run --no-sync python -m pytest tests --ignore=tests/gpu --ignore=tests/distribution
-```
+The quick start above uses the current `main` checkout.
 
-These are the tests that need no GPU; they still need the full installation (they import
-Isaac Lab and convert LW-v0's files). The GPU, viewer and wheel tests are in
-[the development guide](docs/development.md).
+| Component | Version or tag | What it identifies |
+| --- | --- | --- |
+| Simulation code | 2.0.0 code on `main` | The Isaac Lab extension, Python API and CLI. See the [changelog](CHANGELOG.md) and [published releases](https://github.com/linker-bot/linker-sim-isaac/releases). |
+| Robot assets | [linker-sim-assets v1.0.0](https://github.com/linker-bot/linker-sim-assets/tree/v1.0.0) | The `linker-lw-v0` robot files installed with the environment. |
+| Grasp policy | [ycb-grasp-0.3.0](https://github.com/linker-bot/linker-sim-isaac/releases/tag/ycb-grasp-0.3.0) | Policy weights and YCB object data downloaded on first use. |
 
-## API and versions
-
-[docs/api.md](docs/api.md) is the public API: from 2.0.0 it follows semantic versions, and the
-[changelog](CHANGELOG.md) lists every change to it. LW-v0's files come from
-[linker-sim-assets](https://github.com/linker-bot/linker-sim-assets) at the release tag
-`v1.0.0`, which keeps LW-v0 the same robot throughout linker-sim-assets 1.x.
-
-## Earlier releases of this repository
-
-Releases before 2.0.0 (the last one is `v1.0.0`) are a different package, `linkerbot_sim`
-with the Mirror and Kaleidoscope entry points. linker-sim-isaac does not include them or a
-compatibility layer: scripts written for them have to be rewritten against
-`linker_sim_isaac.workstation` and Isaac Lab's task API.
+For legacy Mirror and Kaleidoscope commands, use [this repository’s v1.0.0 documentation](https://github.com/linker-bot/linker-sim-isaac/tree/v1.0.0#readme).
+That release uses the earlier `linkerbot_sim` package. Port those scripts to
+`linker_sim_isaac.workstation` and the Isaac Lab task API when moving to 2.0.0.
 
 ## License
 
-Apache License 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). The gallery's policy weights
-and objects have their own licences, shown by `linker-sim-isaac gallery info ycb-grasp`.
+Project code is licensed under [Apache-2.0](LICENSE). The [NOTICE](NOTICE) includes
+the MIT attribution for the drive models. The gallery manifest lists the separate
+terms for [policy weights and object data](policy-gallery/ycb-grasp/manifest.yaml).
