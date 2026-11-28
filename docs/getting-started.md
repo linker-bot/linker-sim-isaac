@@ -18,22 +18,24 @@ cd linker-sim-isaac
 
 `install.sh` checks the requirements, installs [uv](https://docs.astral.sh/uv/) if it is
 missing, creates `.venv` from `uv.lock` (Python 3.12, Isaac Lab 3.0, the physics engine, about
-4 GB to download), then runs `linker-sim-isaac doctor`, which ends with `All checks passed.` Run
-the doctor again at any time:
+4 GB to download), then runs `linker-sim-isaac doctor`. The doctor checks the package versions,
+GPU and engine patches, simulates one second of LW-v0, and reports `All checks passed.`
+The first run also compiles GPU kernels and can take about a minute.
+
+If the installer added uv, run `source ~/.local/bin/env` in this terminal. Run the
+following commands from the cloned repository. If you open a new terminal, return to
+that directory first. To repeat the installation check, run `uv run linker-sim-isaac doctor`.
+
+**Headless NVIDIA server:** run the [first simulation](../examples/first_sim.py):
 
 ```bash
-uv run linker-sim-isaac doctor
+uv run python examples/first_sim.py
 ```
 
-If `install.sh` installed uv, this terminal does not find it yet (`uv: command not found`):
-open a new terminal, or run `source ~/.local/bin/env`.
+After ten simulated seconds, expect `Completed 600 steps; policy observation shape: (16, 52)`.
 
-The doctor checks the installed versions, the GPU and the engine patches, and, if they pass,
-simulates one second of LW-v0 (the first run also compiles GPU kernels, about a minute). Each
-check prints `ok` or `FAIL` with the reason; if any fails, the doctor exits with status 1.
-
-Run every command below with `uv run` from the `linker-sim-isaac` folder, or activate the
-environment first (`source .venv/bin/activate`).
+**Desktop with a display:** continue to the playground below. Move a palm target with
+I or K to check that the arm responds.
 
 ## 2. Drive the robot: the playground
 
