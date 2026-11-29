@@ -13,6 +13,8 @@ on the physical workstation before deployment.
 - [Run the pretrained grasp policy](docs/getting-started.md#3-run-a-pretrained-policy-the-gallery) on YCB objects. The `ycb-grasp` weights are for **non-commercial research only**. See the [entry manifest](policy-gallery/ycb-grasp/manifest.yaml).
 - [Build your own task](templates/task/README.md) by adapting the scene, observations and rewards in the task template.
 
+![In simulation, the left O6 hand grasps a YCB tomato soup can and lifts it, shown in real time in the ycb-grasp gallery.](docs/images/ycb-grasp.gif)
+
 ## Quick start
 
 Choose the path for your machine before installing:
