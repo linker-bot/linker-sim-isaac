@@ -4,6 +4,8 @@
 
 English · [中文快速入门](docs/zh-CN/README.md)
 
+Part of [Linker Sim](https://github.com/linker-bot/linker-sim) · GPU simulation and task training
+
 Simulate the **Linker LW-v0** workstation in Isaac Lab: two AR5 robot arms, each with an
 O6 hand and a wrist camera, plus an overhead camera and a shared table. The simulation uses
 the workstation’s drive parameters and controller motion limits. Validate task performance

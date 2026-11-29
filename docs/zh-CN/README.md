@@ -1,5 +1,7 @@
 # linker-sim-isaac 快速入门
 
+[Linker Sim 项目总览](https://github.com/linker-bot/linker-sim/blob/main/README_zh.md) · GPU 并行仿真与任务训练
+
 linker-sim-isaac 是 Isaac Lab 的扩展，用 NVIDIA GPU 仿真 Linker 工作站 **LW-v0**（两台 AR5 机械臂、两只 O6 灵巧手、桌子和三台相机）。模型包含真机的机器人资产、驱动参数和控制器运动限位。具体任务的表现仍需在真实工作站上验证。
 
 它有三种用法：用 **playground** 手动操作机器人；用 **gallery** 运行预训练策略；用 **任务模板** 编写自己的任务，并用 Isaac Lab 的训练器训练。
