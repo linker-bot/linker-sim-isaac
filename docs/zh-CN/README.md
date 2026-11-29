@@ -4,6 +4,8 @@ linker-sim-isaac 是 Isaac Lab 的扩展，用 NVIDIA GPU 仿真 Linker 工作�
 
 它有三种用法：用 **playground** 手动操作机器人；用 **gallery** 运行预训练策略；用 **任务模板** 编写自己的任务，并用 Isaac Lab 的训练器训练。
 
+![仿真中，左侧 O6 灵巧手抓起 YCB 番茄汤罐并抬起，ycb-grasp gallery 实时画面。](../images/ycb-grasp.gif)
+
 仓库、软件包和命令统一使用 `linker-sim-isaac`。Python 中使用 `import linker_sim_isaac`。
 
 本页是中文快速入门，内容与英文文档对应：安装、检查、playground、gallery、任务模板、开发与排查。完整说明见英文的 [getting started](../getting-started.md)、[LW-v0 环境](../environment.md) 和 [API 参考](../api.md)。英文文档是准确的版本；两者不一致时以英文为准。
