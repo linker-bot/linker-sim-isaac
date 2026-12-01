@@ -1,0 +1,32 @@
+name: l30-cylinder-rotation
+version: 0.1.0
+title: Rotate a cylinder in the L30 left hand
+description: |
+  linker-sim-assets' L30 left bench in the viewer: the L30 left hand bolted palm up to the
+  front of LW-v0's arm-base column, 0.15 m above the table, under LW-v0's top camera. Pick a
+  cylinder size (3.2-5.2 cm, 50 g) and press Start: the cylinder is placed in the hand in one
+  of the policy's stored grasps, and the policy turns it about the vertical until it drops or
+  Reset is pressed. A striped visual shows it turning; after 20 s, a mean speed of at least
+  0.35 rad/s counts as a success under the training criterion.
+
+  Policy: the teacher of an in-hand rotation policy (HORA), trained with PPO under domain
+  randomization on the six cylinder sizes, for 6,000 iterations with 4,096 environments on
+  this hand model (the L30 left of linker-sim-assets 1.1.0). It reads privileged information
+  from the simulator (the cylinder's displacement, friction, mass and size), so it runs in
+  simulation only; the hardware policy is a student distilled from it, not part of this
+  entry. In its training evaluation it held and turned the cylinder in 250 of 256 episodes at
+  0.60 rad/s.
+license: |
+  Policy weights, stored grasps and the L30 left bench files: Apache-2.0 (linker-sim-assets,
+  with its NOTICE in the archive).
+linker_sim_isaac: ">=2.1.0,<3"
+artifacts:
+  policy.npz:
+    url: https://github.com/linker-bot/linker-sim-isaac/releases/download/l30-cylinder-rotation-0.1.0/policy.npz
+    sha256: cb56659b860ad7c15fcaee8a9dec384ce37e48e2fd0398b28ca4abab9d54c929
+  grasps.npz:
+    url: https://github.com/linker-bot/linker-sim-isaac/releases/download/l30-cylinder-rotation-0.1.0/grasps.npz
+    sha256: 7922b4a955f1b0071572fa409b1dcfcba031d00476587e64b2d5f0d2775d2f34
+  l30_left_bench.tar.gz:
+    url: https://github.com/linker-bot/linker-sim-isaac/releases/download/l30-cylinder-rotation-0.1.0/l30_left_bench.tar.gz
+    sha256: 6d7097331dc97ead21cfa7168a4c4a48abdd20f7d452429600784c473c8be285

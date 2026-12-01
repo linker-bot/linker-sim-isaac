@@ -1,4 +1,5 @@
-"""The policy gallery: pretrained policies that run on LW-v0 (``linker-sim-isaac gallery``).
+"""The policy gallery: pretrained policies that run on LW-v0 and on linker-sim-assets
+assemblies (``linker-sim-isaac gallery``).
 
 An entry is a folder in ``policy-gallery/`` of the repository:
 

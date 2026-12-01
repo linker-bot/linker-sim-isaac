@@ -28,7 +28,13 @@ def test_wheel_gallery_outside_checkout(tmp_path):
             assert f"{prefix}/play.py" in wheel.namelist()
         wheel.extractall(installed)
     env = dict(os.environ, PYTHONPATH=str(installed))
-    for args, expected in ((["list"], "ycb-grasp"), (["info", "ycb-grasp"], "License:")):
+    checks = (
+        (["list"], "ycb-grasp"),
+        (["list"], "l30-cylinder-rotation"),
+        (["info", "ycb-grasp"], "License:"),
+        (["info", "l30-cylinder-rotation"], "Apache-2.0"),
+    )
+    for args, expected in checks:
         result = subprocess.run(
             [sys.executable, "-m", "linker_sim_isaac.cli", "gallery", *args],
             cwd=tmp_path,
