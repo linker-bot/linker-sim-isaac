@@ -1,8 +1,8 @@
 """Rotate a cylinder in the L30 left hand (gallery entry ``l30-cylinder-rotation``).
 
 ``linker-sim-isaac gallery run l30-cylinder-rotation`` opens linker-sim-assets' L30 left bench
-in the viewer: the L30 left hand bolted palm up to the front of LW-v0's arm-base column, 0.15 m
-above the table, under LW-v0's top camera. Pick a cylinder size in the panel and press
+in the viewer: the L30 left hand lying palm up on the centre of LW-v0's table, its fingers
+towards the arm-base column, under LW-v0's top camera. Pick a cylinder size in the panel and press
 **Start**: the cylinder is placed in the hand in one of the policy's stored grasps, and the
 policy turns it about the vertical until it drops (it leaves a 4 cm height window or tilts
 more than 45°) or **Reset** is pressed. After 20 s an episode with a mean rotation speed of at
@@ -28,10 +28,12 @@ does what it learned.
 - Privileged input (9 values): the cylinder's displacement since the start, in the training
   frame; friction scale 1, mass 0.05 kg, centre-of-mass offset 0, the size.
 
-The bench holds the hand at another pose than training did, turned 180° about the vertical:
-the stored grasps are moved onto the bench by the rigid motion that takes the training hand
-base onto the bench's (from the compiled assembly and ``policy.npz``), and the displacement is
-turned back. Gravity, the rotation about the vertical and the terminations do not change.
+The bench holds the hand in the orientation it was trained in, but elsewhere (on the table, not
+0.15 m above it; the moving links stay at least 12 mm clear of the table): the stored grasps
+are moved onto the bench by the rigid motion that takes the training hand base onto the
+bench's (from the compiled assembly and ``policy.npz``; here a translation), and the
+displacement is turned back. Gravity, the rotation about the vertical and the terminations do
+not change under it.
 
 The cylinder is the trained one (radius 2 cm × size, height 4 cm × size, 50 g at every size)
 with a striped visual for seeing it turn: 8 sectors, light and dark blue, one orange-red. The
@@ -106,8 +108,8 @@ ARC_SEGMENTS = 6
 
 PARKING = {"origin": (-1.5, -1.5, -20.0), "spacing": 0.6, "columns": 3}
 """Where the cylinders not in the hand wait [m], environment frame: a grid far below it."""
-CAMERA = {"eye": (0.23, -0.14, -0.11), "lookat": (0.34, 0.0, -0.27)}
-"""Initial viewer camera [m], bench frame: above the hand, from its thumb side and the column."""
+CAMERA = {"eye": (0.1, -0.24, -0.2), "lookat": (0.3, 0.0, -0.42)}
+"""Initial viewer camera [m], bench frame: above the table, looking into the open palm."""
 
 
 # ---------------------------------------------------------------------------- artifacts

@@ -2,11 +2,10 @@ name: l30-cylinder-rotation
 version: 0.1.0
 title: Rotate a cylinder in the L30 left hand
 description: |
-  linker-sim-assets' L30 left bench in the viewer: the L30 left hand bolted palm up to the
-  front of LW-v0's arm-base column, 0.15 m above the table, under LW-v0's top camera. Pick a
-  cylinder size (3.2-5.2 cm, 50 g) and press Start: the cylinder is placed in the hand in one
-  of the policy's stored grasps, and the policy turns it about the vertical until it drops or
-  Reset is pressed. A striped visual shows it turning; after 20 s, a mean speed of at least
+  linker-sim-assets' L30 left bench in the viewer: the L30 left hand lying palm up on the
+  centre of LW-v0's table, under LW-v0's top camera. Pick a cylinder size (3.2-5.2 cm, 50 g)
+  and press Start: the cylinder is placed in the hand in one of the policy's stored grasps,
+  and the policy turns it about the vertical until it drops or Reset is pressed. A striped visual shows it turning; after 20 s, a mean speed of at least
   0.35 rad/s counts as a success under the training criterion.
 
   Policy: the teacher of an in-hand rotation policy (HORA), trained with PPO under domain
@@ -29,4 +28,4 @@ artifacts:
     sha256: 7922b4a955f1b0071572fa409b1dcfcba031d00476587e64b2d5f0d2775d2f34
   l30_left_bench.tar.gz:
     url: https://github.com/linker-bot/linker-sim-isaac/releases/download/l30-cylinder-rotation-0.1.0/l30_left_bench.tar.gz
-    sha256: 6d7097331dc97ead21cfa7168a4c4a48abdd20f7d452429600784c473c8be285
+    sha256: 1eaec5f53bdf84516e8b76846902249468912234283f6f9cb52acd55836be61b

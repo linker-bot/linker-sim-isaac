@@ -9,7 +9,7 @@ version.
 
 - **Gallery entry `l30-cylinder-rotation` 0.1.0**: rotate a cylinder in the L30 left hand.
   The scene is linker-sim-assets' L30 left bench (`assemblies/l30_left_bench/`, linker-sim-assets
-  1.1.0): the hand palm up on LW-v0's arm-base column, under LW-v0's top camera. The policy, an
+  1.1.0): the hand lying palm up on LW-v0's table, under LW-v0's top camera. The policy, an
   in-hand rotation teacher, turns a cylinder of six sizes taken from its stored grasps; a striped
   visual shows the rotation. The entry downloads the assembly as an archive built from a
   linker-sim-assets release tag and converts it to USD in its cache, so the `linker-lw-v0`

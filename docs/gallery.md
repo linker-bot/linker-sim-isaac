@@ -64,8 +64,8 @@ licences of the weights and the objects.
 ![In simulation, the L30 left hand, palm up, turns a striped 4 cm cylinder about the vertical, shown in real time in the l30-cylinder-rotation gallery.](images/l30-cylinder-rotation.gif)
 
 linker-sim-assets' L30 left bench (`assemblies/l30_left_bench/`, from linker-sim-assets 1.1.0):
-the L30 left hand bolted palm up to the front of LW-v0's arm-base column, 0.15 m above the
-table, under LW-v0's top camera, without arms. The entry downloads the assembly and every file
+the L30 left hand lying palm up on the centre of LW-v0's table, its fingers towards the
+arm-base column, under LW-v0's top camera, without arms. The entry downloads the assembly and every file
 it loads as one archive, built from a linker-sim-assets release tag, and converts it to USD in
 its cache. The `linker-lw-v0` package is not involved.
 
