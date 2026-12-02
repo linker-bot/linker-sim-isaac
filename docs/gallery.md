@@ -17,8 +17,9 @@ entry's scene. It returns when you close the window.
 ## The files
 
 An entry's weights and data (for `ycb-grasp`: `policy.npz` and `objects.npz`; for
-`l30-cylinder-rotation`: `policy.npz`, `grasps.npz` and the robot files `l30_left_bench.tar.gz`)
-are not in the repository or the package. Each entry version is a release of this repository named
+`l30-cylinder-rotation`: `policy.npz`, `grasps.npz` and the robot files `l30_left_bench.tar.gz`;
+for `stool-assembly`: the stool and its recorded run, `fabrica_stool.tar.gz`) are not in the
+repository or the package. Each entry version is a release of this repository named
 `<entry>-<version>` (for example `ycb-grasp-0.3.0`) holding those files; the manifest lists
 their URLs and sha256. A download goes to a temporary file and is moved into the cache only
 when its sha256 matches, so an interrupted or wrong download never replaces a good file.

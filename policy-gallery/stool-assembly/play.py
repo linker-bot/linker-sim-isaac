@@ -74,7 +74,11 @@ def _controller():
     spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name("controller.py"))
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
     return module
 
 
@@ -128,6 +132,7 @@ def env_cfg(layout, visuals, masses, viewer: bool = True) -> workstation.LWv0Env
     cfg.scene.num_envs = 1
     cfg.sim.physics.solver_cfg.nconmax = 2048
     cfg.sim.physics.solver_cfg.njmax = 8192
+    cfg.sim.render_interval = physics.DECIMATION * RENDER_EVERY  # live modes; replay renders itself
     for name in controller.NAMES:
         position, quat_wxyz = layout.place(name)
         w, x, y, z = quat_wxyz
@@ -329,7 +334,7 @@ class LiveSim:
                         else None,
                     }
                 )
-        overflow += self._newton_overflow(model, detected, capacity)
+        overflow += self._newton_overflow(model, capacity)
         try:
             bits = int(data.overflow.numpy()[0])
         except (AttributeError, IndexError, TypeError):
@@ -337,7 +342,7 @@ class LiveSim:
         overflow += [f"solver-{name}" for bit, name in SOLVER_OVERFLOWS.items() if bits & bit]
         return found, overflow
 
-    def _newton_overflow(self, model, detected, capacity) -> list[str]:
+    def _newton_overflow(self, model, capacity) -> list[str]:
         """Newton's collision buffers that overflowed (rigid contacts, triangle and
         mesh-mesh pairs), and the solver's input when Newton detects the collisions."""
         result = []
@@ -412,11 +417,11 @@ class StoolScene:
     frame: a replay frame, or a whole live run (the controller), during which
     :meth:`serve` keeps the viewer and panel going."""
 
-    def __init__(self, env, viz, layout, replay, hook=None):
+    def __init__(self, env, viz, layout, replay, hook=None, sim=None):
         self.env, self.viz, self.layout, self.replay = env, viz, layout, replay
         self.hook, self.closed = hook, False  # hook(scene, viz) -> False closes the scene
-        self.sim = LiveSim(self)
-        self.decimation = physics.DECIMATION
+        self.sim = LiveSim(self) if sim is None else sim  # a stand-in in the CPU tests
+        self.kinematics = controller.arms()  # the arms' IK, built once for every run
         self.mode = "replay"
         self.speed_index = REPLAY_SPEEDS.index(REPLAY_SPEED)
         self.pending: list[tuple[str, str | None]] = []
@@ -457,19 +462,25 @@ class StoolScene:
         """Between two live ticks: the panel's requests, Pause, a closed window."""
         if self.hook is not None and self.hook(self, self.viz) is False:
             self.closed = True
-        if not self._open():
+        if not self._open() or self._interrupting():
             raise Interrupted
-        if any(button in ("mode", "reset") for button, _ in self.pending):
-            raise Interrupted
-        self._handle(live=True)
+        self._handle()
+        if not self.paused:
+            return
         while self.paused:
             self._render()
             time.sleep(FRAME_TIME)
             if self.hook is not None and self.hook(self, self.viz) is False:
                 self.closed = True
-            if not self._open() or any(b in ("mode", "reset") for b, _ in self.pending):
+            if not self._open() or self._interrupting():
                 raise Interrupted
-            self._handle(live=True)
+            self._handle()
+        self._clock = (time.perf_counter(), self.sim_time)  # the pause is not running time
+
+    def _interrupting(self) -> bool:
+        """A pending Reset, or another mode: either ends the live run (choosing the mode
+        already shown changes nothing)."""
+        return any(b == "reset" or (b == "mode" and v != self.mode) for b, v in self.pending)
 
     def ticked(self) -> None:
         self._tick += 1
@@ -491,7 +502,7 @@ class StoolScene:
         if self.viz is not None:
             self.env.sim.render()
 
-    def _handle(self, live=False) -> None:
+    def _handle(self) -> None:
         pending, self.pending = self.pending, []
         for button, value in pending:
             if button == "mode" and value != self.mode:
@@ -500,6 +511,8 @@ class StoolScene:
                 self._select(self.mode)
             elif button == "start" and self.mode != "replay" and self.state == "ready":
                 self.state = "running"
+            elif button == "pause" and self.mode == "replay" and self.state == "done":
+                self._select("replay")  # Play after the end: from the start
             elif button == "pause":
                 self.paused = not self.paused
             elif button == "speed":
@@ -521,13 +534,12 @@ class StoolScene:
             self._show(0)
         else:
             self.state = "ready"
-            self.env.cfg.sim.render_interval = self.decimation * RENDER_EVERY
             self.message = "Press Start."
 
     def _run(self) -> None:
         self._clock = (time.perf_counter(), 0.0)
         try:
-            outcome = controller.run(self.sim, self.layout, self.mode)
+            outcome = controller.run(self.sim, self.layout, self.mode, self.kinematics)
         except Interrupted:
             if not self.pending and self._open():
                 self._select(self.mode)  # the viewer's own reset: put the parts back
@@ -568,6 +580,10 @@ class StoolScene:
         if count_due(previous, k, len(self.replay["t"]) - 1):
             self.seated = controller.matches(self.sim.state())
 
+    def replay_button(self) -> str:
+        """The replay's Pause/Play button: Play when paused or at the end."""
+        return "Pause" if self.state == "running" and not self.paused else "Play"
+
     def status_lines(self) -> list[str]:
         legs, feet = self.seated
         running = self.state == "running" and not self.paused
@@ -597,10 +613,10 @@ class Panel:
             return
         s = self.scene
         changed, choice = imgui.combo("Mode", self.keys.index(s.mode), list(MODES.values()))
-        if changed:
+        if changed and self.keys[choice] != s.mode:  # ImGui reports the current item too
             s.press("mode", self.keys[choice])
         if s.mode == "replay":
-            if imgui.button("Pause" if not s.paused else "Play"):
+            if imgui.button(s.replay_button()):
                 s.press("pause")
             imgui.same_line()
             if imgui.button(f"Speed: {s.replay_speed}x"):

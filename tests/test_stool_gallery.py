@@ -15,6 +15,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -259,3 +260,74 @@ def test_replay_count_is_refreshed_also_when_frames_skip_entries():
     due = [k for previous, k in zip([None, *shown], shown) if play.count_due(previous, k, last)]
     assert due[0] == 1 and due[-1] == last
     assert max(np.diff(due)) <= 15 + 3  # never more than a second of replay plus one frame
+
+
+class StandInSim:
+    """What StoolScene asks of its sim outside a live run, without an engine: an assembled
+    stool for the count, and nothing to pose."""
+
+    def reset(self, mode):
+        pass
+
+    def state(self):
+        return as_state(assembled())
+
+    def pose_frame(self, replay, k):
+        pass
+
+
+def stool_scene():
+    from linker_sim_isaac import gallery
+
+    play = gallery.load("stool-assembly")
+    replay = {"t": np.arange(5866) / 15}  # trial-03's entry times: 15 a second, 391 s
+    return play, play.StoolScene(None, None, None, replay, sim=StandInSim())
+
+
+def test_replay_plays_again_from_the_start_after_its_end():
+    play, scene = stool_scene()
+    assert scene.replay_button() == "Pause"
+    scene.replay_time = 400.0  # past the end
+    scene.step()
+    assert scene.state == "done" and scene.replay_button() == "Play"
+    scene.press("pause")  # the button, now Play
+    scene.step()
+    assert scene.state == "running" and scene.replay_time < 1 and scene.replay_button() == "Pause"
+
+
+def test_choosing_the_shown_mode_does_not_interrupt_a_live_run():
+    play, scene = stool_scene()
+    scene.press("mode", "one-leg")
+    scene.step()
+    scene.state = "running"  # as Start does, without running the controller
+    scene.press("mode", "one-leg")
+    scene.serve()  # no Interrupted: nothing to reset or change
+    assert scene.mode == "one-leg" and scene.state == "running" and not scene.pending
+    for button, value in (("mode", "feet"), ("reset", None)):
+        scene.press(button, value)
+        with pytest.raises(play.Interrupted):
+            scene.serve()
+        scene.pending.clear()
+
+
+def test_a_pause_is_not_counted_as_running_time():
+    play, scene = stool_scene()
+    scene.press("mode", "one-leg")
+    scene.step()
+    scene.state, scene.sim_time = "running", 12.0
+    frames = []
+
+    def resume_after_five(s, viz):
+        if s.paused:
+            frames.append(1)
+            if len(frames) == 5:
+                s.press("pause")
+        return True
+
+    scene.hook = resume_after_five
+    scene.press("pause")
+    before = time.perf_counter()
+    scene.serve()  # paused for five frames, resumed by the hook
+    assert len(frames) == 5 and not scene.paused
+    wall, simulated = scene._clock
+    assert wall >= before + 4 * play.FRAME_TIME and simulated == 12.0
