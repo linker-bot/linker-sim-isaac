@@ -232,4 +232,30 @@ def test_unknown_mode_is_refused_and_outcomes_read_as_text():
     with pytest.raises(ValueError, match="mode"):
         controller.run(None, None, "two-legs")
     assert controller.describe("whole-seated").startswith("Assembled")
+    assert controller.describe("whole-seated", "feet").startswith("Assembled")
+    assert controller.describe("whole-seated", "one-leg").startswith("Leg seated")
     assert controller.describe("leg_3:budget") == "Stopped at leg_3: budget."
+
+
+def test_pose_reads_wxyz_without_scipy_1_14():
+    """``pose`` turns w, x, y, z into the rotation itself (``scalar_first`` needs SciPy 1.14;
+    the project allows 1.11)."""
+    half = np.pi / 4  # 90 degrees about z
+    _, r = controller.pose(
+        {"position": [0, 0, 0], "orientation_wxyz": [np.cos(half), 0, 0, np.sin(half)]}
+    )
+    np.testing.assert_allclose(r, [[0, -1, 0], [1, 0, 0], [0, 0, 1]], atol=1e-12)
+    assert "scalar_first" not in (ENTRY / "controller.py").read_text()
+
+
+def test_replay_count_is_refreshed_also_when_frames_skip_entries():
+    """At 8x and 40 frames a second a frame advances 3 entries (15 a second): the count must
+    still refresh about once a second of replay, not only on exact multiples of 15."""
+    from linker_sim_isaac import gallery
+
+    play = gallery.load("stool-assembly")
+    last = 5865
+    shown = list(range(1, last, 3)) + [last]
+    due = [k for previous, k in zip([None, *shown], shown) if play.count_due(previous, k, last)]
+    assert due[0] == 1 and due[-1] == last
+    assert max(np.diff(due)) <= 15 + 3  # never more than a second of replay plus one frame

@@ -1,11 +1,14 @@
 """Drive the stool-assembly scene through its buttons, without a window. Prints one JSON line.
 
     python tests/gpu/stool_gallery_check.py [--mode one-leg|feet|whole] [--runs N] [--reset-at TICK]
+        [--pause-at TICK]
 
 Always: the replay's last frame has every leg and foot in place; after Reset no part
 moves and none touches the robot. Then ``--runs`` live runs of ``--mode`` from Start, each
 with its outcome and simulated time. ``--reset-at`` also presses Reset that many ticks
-into one more run and checks the scene is back as it was reset.
+into one more run and checks the scene is back as it was reset. ``--pause-at`` pauses one
+more run from the script hook at that tick, resumes it from the hook after 10 paused frames
+and checks it runs to its outcome (the hook is called while paused).
 """
 
 import argparse
@@ -24,6 +27,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--mode", default="one-leg", choices=("one-leg", "feet", "whole"))
 parser.add_argument("--runs", type=int, default=1)
 parser.add_argument("--reset-at", type=int, default=0)
+parser.add_argument("--pause-at", type=int, default=0)
 args = parser.parse_args()
 
 controller = play.controller
@@ -101,6 +105,30 @@ with launch_simulation(cfg, {"headless": True}):
                 1000 * float(np.linalg.norm(after[n] - reset_positions[n]))
                 for n in controller.NAMES
             ),
+        }
+
+    if args.pause_at:
+        scene.press("reset")
+        scene.step()
+        paused_calls = []
+
+        def pause_and_resume(s, viz):
+            if s._tick == args.pause_at and not s.paused and not paused_calls:
+                s.press("pause")
+            if s.paused:
+                paused_calls.append(s._tick)
+                if len(paused_calls) == 10:
+                    s.press("pause")  # resume
+            return True
+
+        scene.hook = pause_and_resume
+        scene.press("start")
+        scene.step()  # runs to the outcome, through the pause
+        scene.hook = None
+        report["pause"] = {
+            "calls_while_paused": len(paused_calls),
+            "paused_at": paused_calls[0] if paused_calls else None,
+            "outcome": scene.outcome,
         }
 
     env.close()

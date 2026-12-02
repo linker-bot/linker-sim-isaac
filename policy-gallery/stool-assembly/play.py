@@ -152,6 +152,14 @@ def env_cfg(layout, visuals, masses, viewer: bool = True) -> workstation.LWv0Env
     return cfg
 
 
+def count_due(previous: int | None, k: int, last: int) -> bool:
+    """Whether the replay's parts-in-place count is due when entry ``k`` is shown after
+    ``previous``: about once a second of replay (every 15 entries) and at the last entry. At
+    speed a frame skips entries, so it is due when ``k`` enters a new group of 15, not when it
+    is a multiple of 15."""
+    return previous is None or k // 15 != previous // 15 or k == last
+
+
 class Interrupted(Exception):
     """The panel asked for another mode, a reset, or the window closed: the run stops."""
 
@@ -457,6 +465,8 @@ class StoolScene:
         while self.paused:
             self._render()
             time.sleep(FRAME_TIME)
+            if self.hook is not None and self.hook(self, self.viz) is False:
+                self.closed = True
             if not self._open() or any(b in ("mode", "reset") for b, _ in self.pending):
                 raise Interrupted
             self._handle(live=True)
@@ -526,7 +536,9 @@ class StoolScene:
         self.doing = ""
         self.seated = controller.matches(self.sim.state())
         self.outcome = outcome
-        self.message = f"{controller.describe(outcome)} ({self.sim_time:.0f} s simulated)"
+        self.message = (
+            f"{controller.describe(outcome, self.mode)} ({self.sim_time:.0f} s simulated)"
+        )
 
     def _replay_frame(self) -> None:
         now = time.perf_counter()
@@ -549,11 +561,11 @@ class StoolScene:
     def _show(self, k: int) -> None:
         if self._shown == k:
             return
-        self._shown = k
+        previous, self._shown = self._shown, k
         self.sim.pose_frame(self.replay, k)
         self.sim_time = float(self.replay["t"][k])
         self.speed = self.replay_speed if not self.paused and self.state == "running" else 0.0
-        if k % 15 == 0 or k == len(self.replay["t"]) - 1:
+        if count_due(previous, k, len(self.replay["t"]) - 1):
             self.seated = controller.matches(self.sim.state())
 
     def status_lines(self) -> list[str]:

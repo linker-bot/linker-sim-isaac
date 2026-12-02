@@ -336,10 +336,8 @@ def arms() -> dict[str, Arm]:
 
 def pose(mapping):
     """Position and rotation matrix of a ``{position, orientation_wxyz}`` mapping."""
-    return (
-        np.asarray(mapping["position"]),
-        Rotation.from_quat(mapping["orientation_wxyz"], scalar_first=True).as_matrix(),
-    )
+    w, x, y, z = mapping["orientation_wxyz"]  # SciPy before 1.14 takes x, y, z, w only
+    return np.asarray(mapping["position"]), Rotation.from_quat([x, y, z, w]).as_matrix()
 
 
 def part_pose(state, name):
@@ -1153,9 +1151,12 @@ def run(sim: Sim, layout: Layout, mode: str = "whole", kinematics: dict | None =
     return final_hold(sim, layout, (4, 4))
 
 
-def describe(outcome: str) -> str:
-    """The outcome in words, for the viewer."""
+def describe(outcome: str, mode: str = "whole") -> str:
+    """The outcome in words, for the viewer. ``whole-seated`` is the research code's word for
+    a run that ended well, also in the One leg mode, where one leg is all it places."""
     if outcome == "whole-seated":
+        if mode == "one-leg":
+            return "Leg seated: in its socket and still, the hands clear."
         return "Assembled: every part seated and still, the hands clear."
     part, _, reason = outcome.partition(":")
     if not reason:

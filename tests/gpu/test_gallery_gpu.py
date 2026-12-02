@@ -66,13 +66,17 @@ def test_l30_cylinder_rotation_in_the_window(tmp_path):
 
 
 def test_stool_assembly_one_leg_replay_and_reset():
-    r = report(HERE / "stool_gallery_check.py", "--mode", "one-leg", "--reset-at", "600")
+    r = report(
+        HERE / "stool_gallery_check.py", "--mode", "one-leg", "--reset-at", "600", "--pause-at", "300"
+    )
     print(r)
     assert r["replay_last"] == [4, 4]  # the recorded run ends assembled
     assert r["at_reset"]["max_moved_mm"] < 2 and not r["at_reset"]["robot_touched"]
     assert [run["outcome"] for run in r["runs"]] == ["whole-seated"]
     assert 35 < r["runs"][0]["sim_s"] < 110
     assert r["reset_mid_run"] == {"state": "ready", "sim_s": 0.0, "max_offset_mm": 0.0}
+    # paused from the script hook, which is still called while paused and resumes the run
+    assert r["pause"] == {"calls_while_paused": 10, "paused_at": 300, "outcome": "whole-seated"}
 
 
 @pytest.mark.skipif(not os.environ.get("STOOL_SLOW"), reason="set STOOL_SLOW=1 (about 11 minutes)")
