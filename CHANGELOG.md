@@ -14,8 +14,15 @@ version.
   visual shows the rotation. The entry downloads the assembly as an archive built from a
   linker-sim-assets release tag and converts it to USD in its cache, so the `linker-lw-v0`
   package stays at v1.0.0. Weights, grasps and robot files are Apache-2.0.
-- The gallery runs on LW-v0 and on linker-sim-assets assemblies (wording in `gallery`, the
-  CLI help and the documentation).
+- **Gallery entry `stool-assembly` 0.1.0**: both arms assemble the Fabrica stool (nine parts,
+  scaled 2.5x) with a scripted controller that reads the simulator's ground truth. Modes: a
+  recorded whole-stool run on this version's physics (opens playing, 1x-8x), the whole stool
+  live (31 of 40 measured runs succeed), one leg and the feet live (20 of 20 each). The
+  controller is a consolidated copy of fabrica-stool-gt's, retuned for 2.0, and replays its
+  recorded runs command for command (`tests/test_stool_gallery.py`). Stool meshes: MIT
+  (Fabrica, Yunsheng Tian et al.).
+- The gallery holds pretrained policies and scripted controllers, on LW-v0 and on
+  linker-sim-assets assemblies (wording in `gallery`, the CLI help and the documentation).
 
 ## Unreleased
 

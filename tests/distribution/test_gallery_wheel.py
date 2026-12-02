@@ -26,13 +26,16 @@ def test_wheel_gallery_outside_checkout(tmp_path):
             prefix = f"linker_sim_isaac/_gallery/{entry.parent.name}"
             assert f"{prefix}/manifest.yaml" in wheel.namelist()
             assert f"{prefix}/play.py" in wheel.namelist()
+        assert "linker_sim_isaac/_gallery/stool-assembly/controller.py" in wheel.namelist()
         wheel.extractall(installed)
     env = dict(os.environ, PYTHONPATH=str(installed))
     checks = (
         (["list"], "ycb-grasp"),
         (["list"], "l30-cylinder-rotation"),
+        (["list"], "stool-assembly"),
         (["info", "ycb-grasp"], "License:"),
         (["info", "l30-cylinder-rotation"], "Apache-2.0"),
+        (["info", "stool-assembly"], "Fabrica"),
     )
     for args, expected in checks:
         result = subprocess.run(

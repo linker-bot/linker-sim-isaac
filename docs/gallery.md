@@ -1,8 +1,8 @@
 # The policy gallery
 
-The gallery is for trying pretrained policies on LW-v0 and on linker-sim-assets assemblies,
-interactively, in the viewer.
-Measuring a policy belongs to the repository it was trained in; the gallery shows it.
+The gallery is for trying pretrained policies and scripted controllers on LW-v0 and on
+linker-sim-assets assemblies, interactively, in the viewer. Measuring one belongs to the
+repository it was trained or developed in; the gallery shows it.
 
 ```bash
 uv run linker-sim-isaac gallery list               # the entries
@@ -94,6 +94,53 @@ the parked cylinders touch nothing.
 **Licences.** The policy weights, the stored grasps and the robot files are Apache-2.0; the
 archive carries linker-sim-assets' NOTICE.
 
+## `stool-assembly`: assemble the Fabrica stool with both arms
+
+One workstation with the nine parts of a stool on the table, scaled 2.5×: the seat (face
+down), four legs and four feet. Both arms and O6 hands put it together: each leg into its
+socket in the seat, then a foot onto the end of each leg. The stool is the `stool_circular`
+model of the Fabrica project by Yunsheng Tian et al. (MIT licence, github.com/yunshengtian/Fabrica).
+
+The entry is a **scripted controller**, not a learned policy: every tick it reads the ground
+truth of the simulator (the parts' and palms' poses, the solver's contacts) and corrects the
+arms' paths from it. It works on one fixed layout of the parts. It is the controller of the
+fabrica-stool-gt research repository, retuned for linker-sim-isaac 2.0; that repository
+measures it, and the entry's `controller.py` is a consolidated copy that reproduces it act for
+act (below).
+
+The panel:
+
+- **Mode**:
+  - **Whole stool, replay** (opens playing): a recorded run of the controller on this product's
+    physics (linker-sim-isaac 2.0.0, 391 s of simulated time). It poses the robot and the parts
+    frame by frame without stepping physics, so **Speed** (1×, 2×, 4×, 8×; it opens at 4×) is
+    exact at every level.
+  - **Whole stool, live**: the controller on live physics. It succeeded in 31 of 40 measured
+    runs (24 of 30 in the research repository, 7 of 10 through this entry), in 380-460 s of
+    simulated time. Nearly all failures are a leg that jams in its socket or tips after its
+    release, most often the last two legs: their grasp presses the leg into the palm, so it
+    cannot centre itself.
+  - **One leg, live** (about 45 s) and **Feet, live** (the four legs placed in their sockets,
+    then the four feet; about 190 s): 20 of 20 runs each.
+- **Start** runs a live mode from the reset scene, **Pause** holds it, **Reset** puts every part
+  back. Changing the mode resets the scene.
+- The status line shows what the controller is doing, how many legs and feet are in place
+  (the task's own check: pose and peg geometry), the simulated time and the speed.
+
+Live modes run as fast as the machine allows, rendering every second control tick: 1-1.5×
+real time in the viewer on an RTX 4090. The physics itself sets the limit (one 60 Hz control
+tick is about 12 ms, almost all of it the engine's step), so live modes have no speed button.
+
+How the copy was checked. The research controller ran with every call to the simulator
+logged (what it read, every command it gave), for one run of each mode; the entry's
+controller, fed the same readings, gave the same commands to the last bit (1,052, 1,731
+and 6,326 commands). [tests/test_stool_gallery.py](../tests/test_stool_gallery.py) replays
+the One leg run on the CPU in CI. The [GPU check](../tests/gpu/stool_gallery_check.py) runs
+the modes through the entry's own scene.
+
+**Licences.** The stool's meshes and collision shapes are MIT (Fabrica; the licence is in the
+archive). The recorded run was generated with this repository's code.
+
 ## Writing an entry
 
 Develop an entry in the `policy-gallery/` folder of a clone of this repository. Editable installs
@@ -123,7 +170,8 @@ everything else: its scene (usually an `LWv0EnvCfg` with its own objects and act
 linker-sim-assets assembly shipped as an artifact, as `l30-cylinder-rotation` does), the
 policy's observations and actions, and the episode. The runner interprets nothing else.
 An entry that imports Isaac Lab prepares the engine first, with `linker_sim_isaac.bootstrap()` or
-by importing `linker_sim_isaac.workstation`.
+by importing `linker_sim_isaac.workstation`. An entry may keep more files next to `play.py` (`stool-assembly`
+loads its `controller.py` from its own folder); wheels carry the whole folder.
 
 Keep the files out of git: publish them where `url` points, for example as release assets.
 Check that each URL serves the matching file before distributing the manifest.

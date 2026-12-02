@@ -91,6 +91,8 @@ uv run linker-sim-isaac gallery run ycb-grasp      # 打开
 
 `uv run linker-sim-isaac gallery run l30-cylinder-rotation` 打开 linker-sim-assets 的 L30 左手台架：L30 左手掌心朝上平放在 LW-v0 工作台中央，上方是 LW-v0 的顶部相机。选择圆柱尺寸（0.8× 到 1.3×，直径 3.2 到 5.2 cm）后按 **Start**，圆柱按策略保存的抓取姿态放入手中，策略绕竖直轴转动它，直到圆柱掉落或按下 **Reset**。圆柱带有条纹外观，便于看清转动。该策略是在仿真中训练的手内旋转教师策略（HORA），需要读取仿真中的特权信息，因此只能在仿真中运行。权重、抓取数据和机器人文件均为 Apache-2.0 许可。
 
+`uv run linker-sim-isaac gallery run stool-assembly` 打开 Fabrica 圆凳装配：桌上是放大 2.5 倍的凳子九个零件（凳面朝下、四条腿、四个脚端件），双臂和 O6 手先把四条腿插进凳面的孔，再把脚端件装到每条腿的末端。凳子模型是 Yunsheng Tian 等人 Fabrica 项目的 `stool_circular`（MIT 许可，github.com/yunshengtian/Fabrica）。控制器是脚本控制器而非学习得到的策略：每个控制周期读取仿真真值（零件和掌心位姿、接触）修正手臂轨迹，只适用于一种固定的零件摆放。默认模式回放本版本物理下录制的一次完整装配（以 4 倍速打开，可切换 1×–8×）；也可以选实时模式按 **Start** 在实时物理中运行：整凳成功率约 80%（实测 40 次中 31 次），单腿和装脚模式各 20 次全部成功。实时模式按机器能力全速运行，在 RTX 4090 上约为实时的 1 到 1.5 倍。
+
 ## 5. 任务模板
 
 [templates/task](../../templates/task/README.md) 是一个独立项目形式的任务：复制这个文件夹，改名，修改任务。例子任务是左手抓起方块：场景、动作、复位、观测、奖励和终止条件都已写好，抓取的控制器或策略由你来写（`run.py` 只让机器人保持初始姿态）。任务配置 `MyTaskEnvCfg` 是 linker-sim-isaac 默认环境 `LWv0EnvCfg` 的子类，按 Isaac Lab 的方式逐项修改场景、动作、事件、观测、奖励和终止条件。

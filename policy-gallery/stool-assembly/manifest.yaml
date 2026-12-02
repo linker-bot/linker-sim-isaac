@@ -1,0 +1,29 @@
+name: stool-assembly
+version: 0.1.0
+title: Assemble the Fabrica stool with both arms
+description: |
+  One LW-v0 workstation in the viewer with the nine parts of a stool on the table, scaled
+  2.5x: the seat (face down), four legs and four feet. Both arms and O6 hands put it
+  together: each leg into its socket in the seat, then a foot onto the end of each leg. The
+  stool is the stool_circular model of the Fabrica project by Yunsheng Tian et al. (MIT
+  licence, github.com/yunshengtian/Fabrica).
+
+  Modes: the whole stool as a recorded run on this product's physics, which opens playing
+  at 4x (speed 1x-8x); the whole stool live, which succeeded in 31 of 40 measured runs, in
+  about 380-460 s of simulated time, at 1-1.5x real time on an RTX 4090; one leg live
+  (about 45 s) and the feet live with the legs already in place (about 190 s), 20 of 20 runs
+  each.
+
+  Controller: scripted, no learned weights. Every tick it reads the ground truth of the
+  simulator (the parts' and palms' poses, the contacts) and corrects the arms' paths from
+  it: grasp, align over the socket, insert under lateral feedback, release, check. It works
+  on one fixed layout of the parts. It is the controller of fabrica-stool-gt, retuned for
+  linker-sim-isaac 2.0.
+license: |
+  Stool meshes and collision shapes: MIT (Fabrica, Yunsheng Tian et al.; the licence is in
+  the archive). Recorded run: generated with this repository's code.
+linker_sim_isaac: ">=2.1.0,<3"
+artifacts:
+  fabrica_stool.tar.gz:
+    url: https://github.com/linker-bot/linker-sim-isaac/releases/download/stool-assembly-0.1.0/fabrica_stool.tar.gz
+    sha256: c6fb5881e22f96d0f6453e7ca0281fc2fe02a1e72a0acef3b8e5321411c89711

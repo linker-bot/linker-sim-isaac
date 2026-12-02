@@ -13,7 +13,7 @@ from linker_sim_isaac import __version__, cli, gallery
 
 def test_every_entry_has_a_valid_manifest_for_this_version():
     names = gallery.entries()
-    assert {"ycb-grasp", "l30-cylinder-rotation"} <= set(names)
+    assert {"ycb-grasp", "l30-cylinder-rotation", "stool-assembly"} <= set(names)
     for name in names:
         assert gallery.supported(gallery.manifest(name)), f"{name}: not for {__version__}"
 
@@ -69,9 +69,11 @@ def test_unsupported_version_and_bad_manifests(fake_gallery):
 def test_cli_list_and_info(capsys):
     assert cli.main(["gallery", "list"]) == 0
     listed = capsys.readouterr().out
-    assert "ycb-grasp" in listed and "l30-cylinder-rotation" in listed
+    assert all(name in listed for name in ("ycb-grasp", "l30-cylinder-rotation", "stool-assembly"))
     assert cli.main(["gallery", "info", "l30-cylinder-rotation"]) == 0
     assert "Apache-2.0" in capsys.readouterr().out
+    assert cli.main(["gallery", "info", "stool-assembly"]) == 0
+    assert "Fabrica" in capsys.readouterr().out
     assert cli.main(["gallery", "info", "ycb-grasp"]) == 0
     assert "License:" in capsys.readouterr().out
     with pytest.raises(SystemExit):
