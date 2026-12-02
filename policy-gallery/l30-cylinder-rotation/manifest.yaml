@@ -28,4 +28,4 @@ artifacts:
     sha256: 7922b4a955f1b0071572fa409b1dcfcba031d00476587e64b2d5f0d2775d2f34
   l30_left_bench.tar.gz:
     url: https://github.com/linker-bot/linker-sim-isaac/releases/download/l30-cylinder-rotation-0.1.0/l30_left_bench.tar.gz
-    sha256: 1eaec5f53bdf84516e8b76846902249468912234283f6f9cb52acd55836be61b
+    sha256: 2aa2ab8942dbf9bc82d89ec606af05d3544f665ebfdf6eda9889249982bd0dab
