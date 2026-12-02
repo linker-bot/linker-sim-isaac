@@ -12,9 +12,12 @@ on the physical workstation before deployment.
 - [Drive the arms and hands](docs/getting-started.md#2-drive-the-robot-the-playground) with the keyboard and mouse.
 - [Run the pretrained grasp policy](docs/getting-started.md#3-run-a-pretrained-policy-the-gallery) on YCB objects. The `ycb-grasp` weights are for **non-commercial research only**. See the [entry manifest](policy-gallery/ycb-grasp/manifest.yaml).
 - [Watch the L30 left hand rotate a cylinder](docs/gallery.md#l30-cylinder-rotation-rotate-a-cylinder-in-the-l30-left-hand) with a pretrained in-hand rotation policy on linker-sim-assets' L30 left bench (Apache-2.0; a simulation-only teacher).
+- [Watch both arms assemble a stool](docs/gallery.md#stool-assembly-assemble-the-fabrica-stool-with-both-arms) from nine Fabrica parts, with a scripted controller on the simulator's ground truth (a recorded run, or live).
 - [Build your own task](templates/task/README.md) by adapting the scene, observations and rewards in the task template.
 
 ![In simulation, the left O6 hand grasps a YCB tomato soup can and lifts it, shown in real time in the ycb-grasp gallery.](docs/images/ycb-grasp.gif)
+
+![In simulation, both arms of LW-v0 assemble the Fabrica stool: legs into the seat, then a foot onto each leg, from the stool-assembly gallery's recorded run, sped up 24 times with the middle cut.](docs/images/stool-assembly.gif)
 
 ## Quick start
 
@@ -47,6 +50,7 @@ repository. If you open a new terminal, return to that directory first.
 | Manual control | `uv run linker-sim-isaac play` | A workstation and a box appear. Press I or K to move the palm target and watch the arm follow. |
 | Grasp demo | `uv run linker-sim-isaac gallery run ycb-grasp` | Choose an object, press **Drop**, wait for it to settle, then press **Grasp**. The left hand attempts to lift it. |
 | In-hand rotation demo | `uv run linker-sim-isaac gallery run l30-cylinder-rotation` | Choose a cylinder size and press **Start**. The L30 left hand turns the striped cylinder until it drops or you press **Reset**. |
+| Assembly demo | `uv run linker-sim-isaac gallery run stool-assembly` | A recorded assembly of the stool plays at 4x. Pick a live mode and press **Start** to run the controller on live physics. |
 
 ## Workstation architecture
 
@@ -73,6 +77,7 @@ The quick start above uses the current `main` checkout.
 | Robot assets | [linker-sim-assets v1.0.0](https://github.com/linker-bot/linker-sim-assets/tree/v1.0.0) | The `linker-lw-v0` robot files installed with the environment. |
 | Grasp policy | [ycb-grasp-0.3.0](https://github.com/linker-bot/linker-sim-isaac/releases/tag/ycb-grasp-0.3.0) | Policy weights and YCB object data downloaded on first use. |
 | In-hand rotation policy | [l30-cylinder-rotation-0.1.0](https://github.com/linker-bot/linker-sim-isaac/releases/tag/l30-cylinder-rotation-0.1.0) | Policy weights, stored grasps and the L30 left bench from linker-sim-assets 1.1.0, downloaded on first use. |
+| Stool assembly | [stool-assembly-0.1.0](https://github.com/linker-bot/linker-sim-isaac/releases/tag/stool-assembly-0.1.0) | The Fabrica stool's meshes and collision shapes and a recorded run, downloaded on first use. |
 
 For legacy Mirror and Kaleidoscope commands, use [this repository’s v1.0.0 documentation](https://github.com/linker-bot/linker-sim-isaac/tree/v1.0.0#readme).
 That release uses the earlier `linkerbot_sim` package. Port those scripts to
@@ -82,6 +87,7 @@ That release uses the earlier `linkerbot_sim` package. Port those scripts to
 
 Project code is licensed under [Apache-2.0](LICENSE). The [NOTICE](NOTICE) includes
 the MIT attribution for the drive models. Each gallery manifest lists the terms for its
-policy weights and data: [ycb-grasp](policy-gallery/ycb-grasp/manifest.yaml) (non-commercial
+weights and data: [ycb-grasp](policy-gallery/ycb-grasp/manifest.yaml) (non-commercial
 research only), [l30-cylinder-rotation](policy-gallery/l30-cylinder-rotation/manifest.yaml)
-(Apache-2.0).
+(Apache-2.0), [stool-assembly](policy-gallery/stool-assembly/manifest.yaml) (MIT stool meshes
+from Fabrica).
