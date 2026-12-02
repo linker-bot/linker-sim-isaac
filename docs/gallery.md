@@ -1,6 +1,7 @@
 # The policy gallery
 
-The gallery is for trying pretrained policies on LW-v0, interactively, in the viewer.
+The gallery is for trying pretrained policies on LW-v0 and on linker-sim-assets assemblies,
+interactively, in the viewer.
 Measuring a policy belongs to the repository it was trained in; the gallery shows it.
 
 ```bash
@@ -15,8 +16,9 @@ entry's scene. It returns when you close the window.
 
 ## The files
 
-An entry's weights and data (for `ycb-grasp`: `policy.npz` and `objects.npz`) are not in the
-repository or the package. Each entry version is a release of this repository named
+An entry's weights and data (for `ycb-grasp`: `policy.npz` and `objects.npz`; for
+`l30-cylinder-rotation`: `policy.npz`, `grasps.npz` and the robot files `l30_left_bench.tar.gz`)
+are not in the repository or the package. Each entry version is a release of this repository named
 `<entry>-<version>` (for example `ycb-grasp-0.3.0`) holding those files; the manifest lists
 their URLs and sha256. A download goes to a temporary file and is moved into the cache only
 when its sha256 matches, so an interrupted or wrong download never replaces a good file.
@@ -57,6 +59,41 @@ at rest, slower while it settles or is grasped (contacts cost time).
 The policy weights are for research use only (non-commercial). `gallery info` shows the
 licences of the weights and the objects.
 
+## `l30-cylinder-rotation`: rotate a cylinder in the L30 left hand
+
+![In simulation, the L30 left hand, palm up, turns a striped 4 cm cylinder about the vertical, shown in real time in the l30-cylinder-rotation gallery.](images/l30-cylinder-rotation.gif)
+
+linker-sim-assets' L30 left bench (`assemblies/l30_left_bench/`, from linker-sim-assets 1.1.0):
+the L30 left hand lying palm up on the centre of LW-v0's table, its fingers towards the
+arm-base column, under LW-v0's top camera, without arms. The entry downloads the assembly and every file
+it loads as one archive, built from a linker-sim-assets release tag, and converts it to USD in
+its cache. The `linker-lw-v0` package is not involved.
+
+- **Size**: the cylinder, 0.8× to 1.3× (3.2 to 5.2 cm across and as tall; 50 g at every
+  size), the six sizes the policy was trained on.
+- **Start**: puts the cylinder in the hand in one of the policy's stored grasps, chosen at
+  random (1,000 per size). The policy turns it about the vertical from the first decision.
+  The episode runs until the cylinder drops, meaning it leaves a 4 cm height window or tilts
+  more than 45°, or until Reset. After 20 s, a mean rotation speed of at least 0.35 rad/s is
+  reported as a success under the training criterion; the cylinder keeps turning.
+- **Reset**: takes the cylinder out of the hand.
+
+The status line shows the time, the mean and current rotation speed about the vertical, the
+turns so far, and why the cylinder dropped. The cylinder has a striped visual to show it
+turning, 8 sectors with one orange-red as the marker. The stripes have no mass and no
+contacts; the physics is the trained cylinder's.
+
+The policy is the teacher of an in-hand rotation policy (HORA), trained in simulation with
+domain randomization. It reads privileged information from the simulator: the cylinder's
+displacement since the start, its friction, mass and size. It therefore runs in simulation
+only. The policy for the real hand is a student distilled from it, not part of this entry.
+The [GPU regression test](../tests/gpu/test_gallery_gpu.py) checks that the 0.8×, 1.0× and
+1.3× cylinders turn for 20 s from the same stored grasp, that the wrist stays held and that
+the parked cylinders touch nothing.
+
+**Licences.** The policy weights, the stored grasps and the robot files are Apache-2.0; the
+archive carries linker-sim-assets' NOTICE.
+
 ## Writing an entry
 
 Develop an entry in the `policy-gallery/` folder of a clone of this repository. Editable installs
@@ -82,7 +119,8 @@ policy-gallery/<entry>/
 | `artifacts` | file name → `url` and `sha256` of each file it needs (weights, object data) |
 
 `play.py` defines `run(artifacts)`, called with each artifact's local path; it owns
-everything else: its scene (usually an `LWv0EnvCfg` with its own objects and actions), the
+everything else: its scene (usually an `LWv0EnvCfg` with its own objects and actions, or a
+linker-sim-assets assembly shipped as an artifact, as `l30-cylinder-rotation` does), the
 policy's observations and actions, and the episode. The runner interprets nothing else.
 An entry that imports Isaac Lab prepares the engine first, with `linker_sim_isaac.bootstrap()` or
 by importing `linker_sim_isaac.workstation`.

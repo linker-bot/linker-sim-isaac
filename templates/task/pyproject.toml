@@ -17,7 +17,7 @@ dependencies = ["linker-sim-isaac"]
 my_task = "my_task"
 
 [tool.uv.sources]
-linker-sim-isaac = { git = "https://github.com/linker-bot/linker-sim-isaac.git", tag = "v2.0.0" }
+linker-sim-isaac = { git = "https://github.com/linker-bot/linker-sim-isaac.git", tag = "v2.1.0" }
 
 [tool.uv]
 # The platforms linker-sim-isaac supports.

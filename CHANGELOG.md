@@ -5,6 +5,18 @@ what [docs/api.md](docs/api.md) lists. A change that breaks it is a new major ve
 removal first warns for one minor release, and a new version of LW-v0's files is a new minor
 version.
 
+## 2.1.0 (unreleased)
+
+- **Gallery entry `l30-cylinder-rotation` 0.1.0**: rotate a cylinder in the L30 left hand.
+  The scene is linker-sim-assets' L30 left bench (`assemblies/l30_left_bench/`, linker-sim-assets
+  1.1.0): the hand lying palm up on LW-v0's table, under LW-v0's top camera. The policy, an
+  in-hand rotation teacher, turns a cylinder of six sizes taken from its stored grasps; a striped
+  visual shows the rotation. The entry downloads the assembly as an archive built from a
+  linker-sim-assets release tag and converts it to USD in its cache, so the `linker-lw-v0`
+  package stays at v1.0.0. Weights, grasps and robot files are Apache-2.0.
+- The gallery runs on LW-v0 and on linker-sim-assets assemblies (wording in `gallery`, the
+  CLI help and the documentation).
+
 ## Unreleased
 
 - Use `linker-sim-isaac` for the distribution, CLI and cache directory, and

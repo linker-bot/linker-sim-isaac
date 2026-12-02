@@ -532,7 +532,8 @@ failed: discard that environment's process.
 
 ## `linker_sim_isaac.gallery`
 
-The policy gallery: pretrained policies that run on LW-v0. An entry is a folder
+The policy gallery: pretrained policies that run on LW-v0 and on linker-sim-assets assemblies.
+An entry is a folder
 `policy-gallery/<entry>/` of this repository with a `manifest.yaml` (name, version, title, description,
 license, the linker-sim-isaac versions it runs on as `linker_sim_isaac`, and its `artifacts`: file name
 → `url` and `sha256`) and a `play.py` whose `run(artifacts)` opens the entry's scene.
