@@ -89,6 +89,8 @@ uv run linker-sim-isaac gallery run ycb-grasp      # 打开
 
 等物体静止后按 **Grasp**。策略读取物体文件中的 512 个表面点，以及仿真的物体、机器人状态和示教抓取位姿，一次性修正示教轨迹。左手随后沿轨迹尝试抓取、抬升 15 cm 并保持 2 秒。状态行显示结果，**Reset** 清空桌面。策略权重仅供非商业研究使用，许可证见 `gallery info ycb-grasp`。详见 [Gallery 的操作与评测说明](../gallery.md)。
 
+`uv run linker-sim-isaac gallery run stool-assembly` 打开 Fabrica 圆凳装配：桌上是放大 2.5 倍的凳子九个零件（凳面朝下、四条腿、四个脚端件），双臂和 O6 手先把四条腿插进凳面的孔，再把脚端件装到每条腿的末端。凳子模型是 Yunsheng Tian 等人 Fabrica 项目的 `stool_circular`（MIT 许可，github.com/yunshengtian/Fabrica）。控制器是脚本控制器而非学习得到的策略：每个控制周期读取仿真真值（零件和掌心位姿、接触）修正手臂轨迹，只适用于一种固定的零件摆放。默认模式回放本版本物理下录制的一次完整装配（以 4 倍速打开，可切换 1×–8×）；也可以选实时模式按 **Start** 在实时物理中运行：整凳成功率约 80%（实测 40 次中 31 次），单腿和装脚模式各 20 次全部成功。实时模式按机器能力全速运行，在 RTX 4090 上约为实时的 1 到 1.5 倍。
+
 ## 5. 任务模板
 
 [templates/task](../../templates/task/README.md) 是一个独立项目形式的任务：复制这个文件夹，改名，修改任务。例子任务是左手抓起方块：场景、动作、复位、观测、奖励和终止条件都已写好，抓取的控制器或策略由你来写（`run.py` 只让机器人保持初始姿态）。任务配置 `MyTaskEnvCfg` 是 linker-sim-isaac 默认环境 `LWv0EnvCfg` 的子类，按 Isaac Lab 的方式逐项修改场景、动作、事件、观测、奖励和终止条件。

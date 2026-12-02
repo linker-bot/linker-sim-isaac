@@ -5,6 +5,18 @@ what [docs/api.md](docs/api.md) lists. A change that breaks it is a new major ve
 removal first warns for one minor release, and a new version of LW-v0's files is a new minor
 version.
 
+## 2.1.0 (unreleased)
+
+- **Gallery entry `stool-assembly` 0.1.0**: both arms assemble the Fabrica stool (nine parts,
+  scaled 2.5x) with a scripted controller that reads the simulator's ground truth. Modes: a
+  recorded whole-stool run on this version's physics (opens playing, 1x-8x), the whole stool
+  live (31 of 40 measured runs succeed), one leg and the feet live (20 of 20 each). The
+  controller is a consolidated copy of fabrica-stool-gt's, retuned for 2.0, and replays its
+  recorded runs command for command (`tests/test_stool_gallery.py`). Stool meshes: MIT
+  (Fabrica, Yunsheng Tian et al.).
+- The gallery holds pretrained policies and scripted controllers (wording in `gallery`, the
+  CLI help and the documentation).
+
 ## Unreleased
 
 - Use `linker-sim-isaac` for the distribution, CLI and cache directory, and

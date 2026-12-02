@@ -1,0 +1,235 @@
+"""The stool-assembly controller on the CPU: it replays a recorded run of the research
+controller act for act, its contact predicates, its assembly check, its kinematics, and it
+imports nothing from Isaac Lab.
+
+``tests/data/stool_one_leg_transcript.jsonl.gz`` is the research controller's conversation
+with the simulator in one One leg run on linker-sim-isaac 2.0.0 (fabrica-stool-gt 9811d19
+with the retune changes R2, R3, R6): what it read (states, contacts, hands clear) and every
+command it gave. The first line is a header: the body and geom name table, each part's
+lowest collision vertex [m], the mode and the outcome. States and contact forces were
+float32 on the GPU and are stored as their shortest float32 text.
+"""
+
+import gzip
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+ENTRY = ROOT / "policy-gallery" / "stool-assembly"
+TRANSCRIPT = Path(__file__).parent / "data" / "stool_one_leg_transcript.jsonl.gz"
+
+
+def load_controller():
+    name = "stool_assembly_controller_test"
+    spec = importlib.util.spec_from_file_location(name, ENTRY / "controller.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses resolve the module by name
+    spec.loader.exec_module(module)
+    return module
+
+
+controller = load_controller()
+
+
+def float32(value):
+    if isinstance(value, list):
+        return [float32(v) for v in value]
+    if isinstance(value, dict):
+        return {k: float32(v) for k, v in value.items()}
+    if isinstance(value, float):
+        return float(np.float32(value))
+    return value
+
+
+class ReplaySim:
+    """Answers the controller with the recorded run's replies at the same command boundary
+    and checks every command against the recorded one. A state or contacts reply is taken
+    from the rows before the next command; the controller must ask with the same
+    ``bodies`` and ``limit`` as the research did."""
+
+    def __init__(self, rows, names):
+        self.rows, self.names, self.i, self.acts = rows, names, 0, 0
+
+    def _next(self, kind, match=lambda row: True):
+        j = self.i
+        while j < len(self.rows) and self.rows[j][0] != "a":
+            if self.rows[j][0] == kind and match(self.rows[j]):
+                self.i = j + 1
+                return self.rows[j]
+            j += 1
+        raise AssertionError(f"command {self.acts}: no recorded {kind} before the next command")
+
+    def state(self):
+        return float32(self._next("s")[1])
+
+    def contacts(self, bodies=None, limit=2000):
+        assert limit == 2000
+        _, _, kept, overflow, truncated = self._next("c", lambda row: row[1] == bodies)
+        contacts = [
+            {
+                "bodies": [self.names[b] for b in pair],
+                "geoms": [self.names[g] for g in geoms],
+                "normal_force": float32(force),
+            }
+            for pair, geoms, force in kept
+        ]
+        return {"contacts": contacts, "overflow": overflow, "matched": len(contacts) + truncated}
+
+    def hands_clear(self):
+        return self._next("h")[1]
+
+    def status(self, text):
+        pass
+
+    def act(self, joint_targets, steps):
+        j = self.i
+        while j < len(self.rows) and self.rows[j][0] != "a":
+            j += 1
+        assert j < len(self.rows), f"command {self.acts}: the recorded run had no more"
+        _, recorded_steps, recorded = self.rows[j]
+        assert steps == recorded_steps, (self.acts, steps, recorded_steps)
+        assert set(joint_targets) == set(recorded)
+        for side, values in recorded.items():
+            error = np.abs(np.asarray(joint_targets[side], float) - values).max()
+            assert error < 1e-6, f"command {self.acts} ({side}): |dq| = {error:.3g}"
+        self.i = j + 1
+        self.acts += 1
+
+
+def test_controller_replays_the_recorded_one_leg_run():
+    with gzip.open(TRANSCRIPT, "rt") as f:
+        header, *rows = (json.loads(line) for line in f)
+    parts = {
+        name: ((np.array([[0.0, 0.0, z]]), np.zeros((0, 3), int)),)
+        for name, z in header["lowest"].items()
+    }
+    sim = ReplaySim(rows, header["names"])
+    outcome = controller.run(sim, controller.Layout(parts), header["mode"])
+    assert outcome == header["outcome"] == "whole-seated"
+    assert sim.acts == sum(row[0] == "a" for row in rows) == 1052
+
+
+def contact(bodies, geoms=("", ""), force=1.0):
+    return {"bodies": list(bodies), "geoms": list(geoms), "normal_force": force}
+
+
+HAND = "_World_envs_env_0_left_Geometry_arm_AR5_5_08L_W4C4A6_base_hand_lh_index_distal"
+LEG = "_World_envs_env_0_leg_1"
+SEAT_GEOM = "/World/envs/env_0/seat/part_3_81"
+LEG_GEOM = "/World/envs/env_0/leg_1/part_1_143"
+
+
+def test_contact_selection_matches_labels_inside_body_names_and_counts_matches():
+    found = [contact((HAND, LEG)), contact(("_World_envs_env_0_seat", LEG)), contact(("a", "b"))]
+    report = controller.select_contacts(found, ["leg_1"], 1)
+    assert report["matched"] == 2 and len(report["contacts"]) == 1
+    assert controller.select_contacts(found)["matched"] == 3
+
+
+def test_hands_clear_counts_any_constrained_robot_contact_with_a_stool_part():
+    robot_on_leg = contact((HAND, LEG), ("/World/envs/env_0/left/x", LEG_GEOM), force=0.0)
+    assert not controller.hands_clear([robot_on_leg])  # constrained at zero force
+    assert controller.hands_clear([{**robot_on_leg, "normal_force": None}])  # no constraint
+    robot_on_table = contact((HAND, "support"), ("/World/envs/env_0/left/x", "/support/top"))
+    assert controller.hands_clear([robot_on_table])
+    leg_on_seat = contact(("_World_envs_env_0_seat", LEG), (SEAT_GEOM, LEG_GEOM))
+    assert controller.hands_clear([leg_on_seat])
+
+
+class Contacts:
+    def __init__(self, found, overflow=(), truncated=False):
+        self.found, self.overflow, self.truncated = found, list(overflow), truncated
+
+    def contacts(self, bodies=None, limit=2000):
+        report = controller.select_contacts(self.found, bodies, limit)
+        return {**report, "overflow": self.overflow, "matched": report["matched"] + self.truncated}
+
+
+def test_held_part_forces_count_normal_force_above_zero_only():
+    found = [
+        contact((HAND, LEG), ("", LEG_GEOM), 2.0),
+        contact((HAND, LEG), ("", LEG_GEOM), None),
+        contact(("_World_envs_env_0_seat", LEG), (SEAT_GEOM, LEG_GEOM), 0.04),
+    ]
+    c = controller.get_contacts(Contacts(found), part="leg_1")
+    assert c["hand_n"] == 2.0 and c["seat_n"] == 0.04 and c["furniture_robot"]
+    assert not c["overflow"] and not c["truncated"]
+    c = controller.get_contacts(Contacts(found, ["contacts"], True), part="leg_1")
+    assert c["overflow"] == ["contacts"] and c["truncated"]
+
+
+def assembled():
+    """Every leg in its socket and every foot on its leg, in the seat frame; seat at origin."""
+    m = controller.METRES
+    state = {controller.SEAT: ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0])}
+    for i, (leg, foot) in enumerate(zip(controller.LEGS, controller.FEET)):
+        x, y = np.array(controller.SLOTS[i]) * m
+        state[leg] = ([x, y, 4.9 * m], [1.0, 0.0, 0.0, 0.0])
+        state[foot] = ([x, y, 8.65 * m], [1.0, 0.0, 0.0, 0.0])
+    return state
+
+
+def as_state(poses):
+    return {"objects": {n: {"position": p, "orientation_wxyz": q} for n, (p, q) in poses.items()}}
+
+
+def test_assembly_check_positive_and_negative_controls():
+    poses = assembled()
+    assert controller.matches(as_state(poses)) == (4, 4)
+    raised = dict(
+        poses, leg_2=([*poses["leg_2"][0][:2], poses["leg_2"][0][2] + 0.003], poses["leg_2"][1])
+    )
+    assert controller.matches(as_state(raised)) == (3, 3)  # 3 mm out of its socket, foot too
+    half = np.deg2rad(4) / 2
+    tilted = dict(poses, foot_0=(poses["foot_0"][0], [np.cos(half), np.sin(half), 0.0, 0.0]))
+    assert controller.matches(as_state(tilted)) == (4, 3)  # 4 deg off its leg
+
+    def shifted(dx):
+        (x, y, z), q = poses["leg_1"]
+        return as_state(dict(poses, leg_1=([x + dx, y, z], q)))
+
+    assert controller.matches(shifted(0.001)) == (4, 4)  # within 1.56 mm (0.0125 units at 2.5x)
+    assert controller.matches(shifted(0.002)) == (3, 3)  # out of its socket, its foot with it
+
+
+def test_palm_inverse_kinematics_reaches_its_target():
+    arms = controller.arms()
+    rng = np.random.default_rng(0)
+    for arm in arms.values():
+        for _ in range(20):
+            q = arm.home + rng.normal(scale=0.2, size=7)
+            p, r = (x.copy() for x in arm.palm_pose(q))
+            target = p + rng.normal(scale=0.01, size=3)
+            solution = arm.inverse(target, r, q)
+            if solution is None:
+                continue
+            reached, turned = (x.copy() for x in arm.palm_pose(solution))
+            assert np.linalg.norm(reached - target) < 0.0008
+            assert np.linalg.norm(turned - r) < 0.01
+            assert np.all(solution >= arm.lower) and np.all(solution <= arm.upper)
+
+
+def test_controller_imports_nothing_from_isaac_lab():
+    code = (
+        "import importlib.util, sys;"
+        f"spec = importlib.util.spec_from_file_location('c', {str(ENTRY / 'controller.py')!r});"
+        "m = importlib.util.module_from_spec(spec); sys.modules['c'] = m; spec.loader.exec_module(m);"
+        "print(sorted(n for n in sys.modules if n.split('.')[0] in ('isaaclab', 'isaacsim', 'omni', 'warp', 'torch')))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "[]"
+
+
+def test_unknown_mode_is_refused_and_outcomes_read_as_text():
+    with pytest.raises(ValueError, match="mode"):
+        controller.run(None, None, "two-legs")
+    assert controller.describe("whole-seated").startswith("Assembled")
+    assert controller.describe("leg_3:budget") == "Stopped at leg_3: budget."

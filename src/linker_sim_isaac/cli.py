@@ -56,7 +56,8 @@ def play(selftest: bool = False, out: str | None = None) -> int:
 
 
 def gallery(command: str, name: str | None) -> int:
-    """Pretrained policies on LW-v0: list the entries, show one, or open one in the viewer."""
+    """Pretrained policies and scripted controllers on LW-v0: list the entries, show one, or
+    open one in the viewer."""
     from linker_sim_isaac import gallery as g
 
     if command == "list":
