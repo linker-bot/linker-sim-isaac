@@ -43,7 +43,6 @@ with launch_simulation(cfg, {"headless": True}):
     env = play.RotationEnv(cfg, meta)
     env.reset()
     scene = play.RotationScene(env, actor, meta, grasps, placement)
-    scene._clear()
     wrist = scene.hand.joint_names.index(play.PART + "lh_wrist_pitch")
 
     decide, after = scene._decide, scene._after
@@ -88,7 +87,7 @@ with launch_simulation(cfg, {"headless": True}):
             "state": scene.state,
             "decisions": scene.decisions,
             "mean_omega": round(mean, 4),
-            "success": scene.state == "rotating" and mean >= play.MIN_ROT_SPEED,
+            "success": scene.verdict is True,  # the entry's own training-criterion verdict
             "message": scene.message,
             "wrist_max": wrist_max,
             "parked_fingertip_force": parked_force,

@@ -96,8 +96,6 @@ HAND = "left/hand_"
 """The prefix of the hand's names in the assembly (unit ``left``, part prefix ``hand_``)."""
 PART = "hand_"
 """The prefix of the hand's names in its unit's own file (``left.xml``), as the engine sees them."""
-CYLINDERS = "cylinders/"
-"""The prefix of the cylinders' names in the scene."""
 COUPLED_FINGERS = ("index", "middle", "ring", "pinky")
 """Fingers whose DIP joint follows its PIP 1:1."""
 
@@ -116,18 +114,28 @@ CAMERA = {"eye": (0.1, -0.24, -0.2), "lookat": (0.3, 0.0, -0.42)}
 
 
 def extract_assembly(archive: Path, dest: Path) -> Path:
-    """Unpack the archive into ``dest`` (once, atomically: a temporary sibling renamed into
-    place, so an interrupted unpacking is never taken for a complete one); the scene file."""
-    if not (dest / ASSEMBLY).is_file():
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=dest.parent, prefix=f".{dest.name}-") as tmp:
-            with tarfile.open(archive) as tar:
-                tar.extractall(tmp, filter="data")
-            if not (dest / ASSEMBLY).is_file():  # not unpacked meanwhile by another process
-                shutil.rmtree(dest, ignore_errors=True)
-                Path(tmp).rename(dest)
-                Path(tmp).mkdir()  # for TemporaryDirectory's cleanup
-    return dest / ASSEMBLY
+    """Unpack the archive into ``dest`` once; the scene file. Each caller unpacks into its own
+    temporary sibling and renames it into place, so ``dest`` only ever appears complete. If
+    another process got there first, the rename fails and its copy is used; ``dest`` is never
+    removed."""
+    target = dest / ASSEMBLY
+    if target.is_file():
+        return target
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(dir=dest.parent, prefix=f".{dest.name}-"))
+    try:
+        with tarfile.open(archive) as tar:
+            tar.extractall(tmp, filter="data")
+        if not (tmp / ASSEMBLY).is_file():
+            raise RuntimeError(f"{archive.name} has no {ASSEMBLY}")
+        try:
+            tmp.rename(dest)
+        except OSError:  # unpacked meanwhile by another process
+            if not target.is_file():
+                raise
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return target
 
 
 class Actor(nn.Module):
@@ -292,8 +300,20 @@ def cylinder_name(scale: float) -> str:
 
 
 def _write(path: Path, text: str) -> None:
-    if not path.is_file() or path.read_text() != text:
-        path.write_text(text)
+    """Write ``text`` unless the file already holds it; atomically (a temporary sibling
+    renamed over it), so a concurrent reader sees the old or the new file, never a part."""
+    if path.is_file() and path.read_text() == text:
+        return
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}-")
+    with open(fd, "w") as f:
+        f.write(text)
+    Path(tmp).replace(path)
+
+
+def cylinder_files(folder: Path, scale: float) -> list[Path]:
+    """The files :func:`write_cylinder` writes for a size: its MJCF and its wedge meshes."""
+    name = cylinder_name(scale)
+    return [folder / f"{name}.xml", *(folder / f"{name}_stripe_{k}.obj" for k in range(STRIPES))]
 
 
 def write_cylinder(folder: Path, meta: dict, scale: float) -> Path:
@@ -345,13 +365,15 @@ def scene_files(artifacts: dict, meta: dict) -> dict:
     ``assembly`` (its scene file), ``usd`` (name -> USD file), ``poses`` (unit -> pos, rot
     x, y, z, w)."""
     archive = Path(artifacts["l30_left_bench.tar.gz"])
+    archive_sha256 = assets.sha256(archive)
     root = gallery.cache_dir() / NAME / "scene"
-    assembly = extract_assembly(archive, root / assets.sha256(archive)[:16])
+    assembly = extract_assembly(archive, root / archive_sha256[:16])
     cylinders = {s: write_cylinder(root / "cylinders", meta, s) for s in SIZES}
-    digest = hashlib.sha256(assets.sha256(archive).encode())
+    digest = hashlib.sha256(archive_sha256.encode())
     digest.update(importlib.metadata.version(assets.CONVERTER).encode())
-    for path in sorted((root / "cylinders").iterdir()):
-        digest.update(path.name.encode() + path.read_bytes())
+    for s in SIZES:  # exactly the files written, whatever else the folder holds
+        for path in cylinder_files(root / "cylinders", s):
+            digest.update(path.name.encode() + path.read_bytes())
     usd_dir = root / "usd" / digest.hexdigest()[:16]
 
     scene = ET.parse(assembly).getroot()
@@ -364,9 +386,12 @@ def scene_files(artifacts: dict, meta: dict) -> dict:
             assets.convert(mjcf, usd[name])
     poses = {}
     for frame in scene.find("worldbody").iter("frame"):
+        attach = frame.find("attach")
+        if attach is None:  # a frame that places no unit
+            continue
         w, x, y, z = (float(v) for v in frame.get("quat", "1 0 0 0").split())
         pos = tuple(float(v) for v in frame.get("pos", "0 0 0").split())
-        poses[frame.find("attach").get("model")] = {"pos": pos, "rot": (x, y, z, w)}
+        poses[attach.get("model")] = {"pos": pos, "rot": (x, y, z, w)}
     return {"assembly": assembly, "usd": usd, "poses": poses}
 
 
@@ -539,6 +564,7 @@ class RotationScene:
         self._next_park = 0
         self.sent = torch.zeros(1, len(self.act_ids), device=self.device)  # the targets held
         self._init_episode(limits)
+        self._clear()  # every cylinder parked
 
     # -- shared with linker-sim-mujoco
 
@@ -603,6 +629,10 @@ class RotationScene:
         self.prev_raw = raw
         self.decisions += 1
         self.rot += self.omega
+        # The training criterion is judged before the terminations, on purpose: the training
+        # evaluation counts an episode that reaches its time limit as held even if it ends
+        # there, as the research reference runner does (held at decision 400, then checked).
+        # A drop at decision 400 is still a success; at 401 it keeps the verdict.
         if self.decisions == SUCCESS_DECISIONS:
             self.verdict = self.rot / self.decisions >= MIN_ROT_SPEED
         if abs(pos[2] - self.anchor[2]) > HEIGHT_WINDOW:
@@ -752,7 +782,6 @@ def run(artifacts: dict, script=None, viewer: bool = True) -> None:
         env = RotationEnv(cfg, meta)
         env.reset()
         scene = RotationScene(env, actor, meta, grasps, placement)
-        scene._clear()
         viz = env.sim.visualizers[0] if viewer else None
         if viz is not None:
             viz.register_ui_callback(Panel(scene), position="panel")

@@ -5,8 +5,9 @@ description: |
   linker-sim-assets' L30 left bench in the viewer: the L30 left hand lying palm up on the
   centre of LW-v0's table, under LW-v0's top camera. Pick a cylinder size (3.2-5.2 cm, 50 g)
   and press Start: the cylinder is placed in the hand in one of the policy's stored grasps,
-  and the policy turns it about the vertical until it drops or Reset is pressed. A striped visual shows it turning; after 20 s, a mean speed of at least
-  0.35 rad/s counts as a success under the training criterion.
+  and the policy turns it about the vertical until it drops or Reset is pressed. A striped
+  visual shows it turning; after 20 s, a mean speed of at least 0.35 rad/s counts as a
+  success under the training criterion.
 
   Policy: the teacher of an in-hand rotation policy (HORA), trained with PPO under domain
   randomization on the six cylinder sizes, for 6,000 iterations with 4,096 environments on

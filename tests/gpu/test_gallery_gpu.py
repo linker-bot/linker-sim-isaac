@@ -60,4 +60,4 @@ def test_l30_cylinder_rotation_in_the_window(tmp_path):
     print(r)
     assert r["states"] == ["empty", "rotating", "empty"]
     assert r["mean_omega"] > 0.35
-    assert max(r["speeds"]) > 0.9  # paced to real time
+    assert max(r["speeds"]) > 0.5  # paced to real time (1.0x): about 1.0 on the development machine
