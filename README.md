@@ -17,6 +17,8 @@ on the physical workstation before deployment.
 
 ![In simulation, the left O6 hand grasps a YCB tomato soup can and lifts it, shown in real time in the ycb-grasp gallery.](docs/images/ycb-grasp.gif)
 
+![In simulation, both arms of LW-v0 assemble the Fabrica stool: legs into the seat, then a foot onto each leg, from the stool-assembly gallery's recorded run, sped up 24 times with the middle cut.](docs/images/stool-assembly.gif)
+
 ## Quick start
 
 Choose the path for your machine before installing:

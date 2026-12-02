@@ -101,6 +101,8 @@ down), four legs and four feet. Both arms and O6 hands put it together: each leg
 socket in the seat, then a foot onto the end of each leg. The stool is the `stool_circular`
 model of the Fabrica project by Yunsheng Tian et al. (MIT licence, github.com/yunshengtian/Fabrica).
 
+![In simulation, both arms of LW-v0 assemble the Fabrica stool: legs into the seat, then a foot onto each leg, from the stool-assembly gallery's recorded run, sped up 24 times with the middle cut (t = 0-116 s, then 275-391 s).](images/stool-assembly.gif)
+
 The entry is a **scripted controller**, not a learned policy: every tick it reads the ground
 truth of the simulator (the parts' and palms' poses, the solver's contacts) and corrects the
 arms' paths from it. It works on one fixed layout of the parts. It is the controller of the
