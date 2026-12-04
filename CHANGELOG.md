@@ -7,33 +7,26 @@ version.
 
 ## Unreleased
 
-- Use `linker-sim-isaac` for the distribution, CLI and cache directory, and
-  `linker_sim_isaac` for Python imports and the gallery compatibility field.
-  Sync the environment again and update external task imports and manifests.
-  Snapshot schema 3 records the renamed package and commit field. Replay earlier
-  snapshots with the checkout that created them.
+## 2.1.0 (2026-12-02)
 
-- Require glibc 2.35 (Ubuntu 22.04's): some locked wheels need it, so `install.sh` no longer
-  accepts 2.34.
+- **Gallery entry `l30-cylinder-rotation` 0.1.0**: rotate a cylinder in the L30 left hand.
+  The scene is linker-sim-assets' L30 left bench (`assemblies/l30_left_bench/`, linker-sim-assets
+  1.1.0): the hand lying palm up on LW-v0's table, under LW-v0's top camera. The policy, an
+  in-hand rotation teacher, turns a cylinder of six sizes taken from its stored grasps; a striped
+  visual shows the rotation. The entry downloads the assembly as an archive built from a
+  linker-sim-assets release tag and converts it to USD in its cache, so the `linker-lw-v0`
+  package stays at v1.0.0. Weights, grasps and robot files are Apache-2.0.
+- **Gallery entry `stool-assembly` 0.1.0**: both arms assemble the Fabrica stool (nine parts,
+  scaled 2.5x) with a scripted controller that reads the simulator's ground truth. Modes: a
+  recorded whole-stool run on this version's physics (opens playing, 1x-8x), the whole stool
+  live (31 of 40 measured runs succeed), one leg and the feet live (20 of 20 each). The
+  controller is a consolidated copy of fabrica-stool-gt's, retuned for 2.0, and replays its
+  recorded runs command for command (`tests/test_stool_gallery.py`). Stool meshes: MIT
+  (Fabrica, Yunsheng Tian et al.).
+- The gallery holds pretrained policies and scripted controllers, on LW-v0 and on
+  linker-sim-assets assemblies (wording in `gallery`, the CLI help and the documentation).
 
-- `install.sh` and `uv sync` no longer install the test tools (pytest, Ruff, Ruckig), so an
-  aarch64 installation no longer compiles Ruckig; `uv sync --locked --group dev` adds them.
-
-- `snapshot.capture` and `restore` refuse an observation delay, a modifier or noise model that
-  is a class, and a reset event with a cooldown: Isaac Lab keeps their state outside the
-  snapshot.
-
-- Use separate temporary USD layers for concurrent object conversions, including threads
-  in the same process, and remove temporary files when conversion fails.
-
-- `object_cfg`, `write_usd` and `mass_properties` reject a mass that is not positive, and a
-  given `com` or `inertia` that is malformed or (for the inertia) not symmetric.
-
-- With goals, a moving joint close to its goal now takes the fastest motion (Ruckig's): it
-  could brake and accelerate again (0.27 s instead of 0.22 s for 0.05 rad at 0.4 rad/s), and
-  replanning every decision could change the path.
-
-## 2.0.0 (in preparation)
+## 2.0.0 (2026-11-29)
 
 The first release of linker-sim-isaac: one Linker workstation, LW-v0, in Isaac Lab 3.0, behaving
 like the real robot. It replaces this repository's earlier package, `linkerbot_sim`, whose
@@ -71,3 +64,32 @@ releases end at `v1.0.0`; hence 2.0.0.
   dependency, an `LWv0EnvCfg` subclass and Isaac Lab's `isaaclab.tasks` entry point, so
   `isaaclab train` and `isaaclab play` can run it once a learner configuration is added.
   `linker_sim_isaac.bootstrap()` works after Isaac Lab's command line is imported.
+
+Changed while 2.0.0 was in preparation (these were listed under Unreleased, but the
+`v2.0.0` tag already includes them):
+
+- Use `linker-sim-isaac` for the distribution, CLI and cache directory, and
+  `linker_sim_isaac` for Python imports and the gallery compatibility field.
+  Sync the environment again and update external task imports and manifests.
+  Snapshot schema 3 records the renamed package and commit field. Replay earlier
+  snapshots with the checkout that created them.
+
+- Require glibc 2.35 (Ubuntu 22.04's): some locked wheels need it, so `install.sh` no longer
+  accepts 2.34.
+
+- `install.sh` and `uv sync` no longer install the test tools (pytest, Ruff, Ruckig), so an
+  aarch64 installation no longer compiles Ruckig; `uv sync --locked --group dev` adds them.
+
+- `snapshot.capture` and `restore` refuse an observation delay, a modifier or noise model that
+  is a class, and a reset event with a cooldown: Isaac Lab keeps their state outside the
+  snapshot.
+
+- Use separate temporary USD layers for concurrent object conversions, including threads
+  in the same process, and remove temporary files when conversion fails.
+
+- `object_cfg`, `write_usd` and `mass_properties` reject a mass that is not positive, and a
+  given `com` or `inertia` that is malformed or (for the inertia) not symmetric.
+
+- With goals, a moving joint close to its goal now takes the fastest motion (Ruckig's): it
+  could brake and accelerate again (0.27 s instead of 0.22 s for 0.05 rad at 0.4 rad/s), and
+  replanning every decision could change the path.

@@ -1,4 +1,5 @@
-"""The policy gallery: pretrained policies that run on LW-v0 (``linker-sim-isaac gallery``).
+"""The policy gallery: pretrained policies and scripted controllers that run on LW-v0 and on
+linker-sim-assets assemblies (``linker-sim-isaac gallery``).
 
 An entry is a folder in ``policy-gallery/`` of the repository:
 
@@ -10,8 +11,8 @@ An entry is a folder in ``policy-gallery/`` of the repository:
 ``run`` checks the version range, downloads the artifacts into the user cache (checked
 against their sha256), then calls the entry's ``play.run`` with the artifact paths. Each
 entry owns its scene, observation, action and episode code; the runner interprets nothing
-else. An entry is for trying a policy interactively; measuring it belongs to the repository
-it was trained in.
+else. An entry is for trying a policy or controller interactively; measuring it belongs to the
+repository it was developed in.
 
 To try an entry before its artifacts are published, put each file at its cache path
 (:func:`artifact_path`); it is used if its sha256 matches.
