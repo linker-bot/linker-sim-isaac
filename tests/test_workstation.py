@@ -206,3 +206,22 @@ def test_home_action_maps_normalized_hands_without_changing_other_terms(ws):
     restored = lower[:, :6] + (normalized + 1) * 0.5 * (upper[:, :6] - lower[:, :6])
     torch.testing.assert_close(restored, home[:, :6])
     torch.testing.assert_close(result[:, 20:], home[:, :6])
+
+
+def test_unknown_assemblies_and_scene_options_are_refused(ws):
+    """Every function that takes an assembly raises ValueError for one it does not know, and the
+    scene options are the scene's fields (a typo is not silently a new attribute)."""
+    for call in (
+        lambda: ws.env_cfg("lw_v9"),
+        lambda: ws.scene_cfg("lw_v9"),
+        lambda: ws.arm_action_cfg("left", frame="palm", assembly="lw_v9"),
+        lambda: ws.hand_action_cfg("left", "lw_v9"),
+        lambda: ws.hand_joints("left", "lw_v9"),
+        lambda: ws.env_cfg(num_env=4),
+        lambda: ws.scene_cfg(num_env=4),
+    ):
+        with pytest.raises(ValueError):
+            call()
+    cfg = ws.env_cfg(num_envs=4, env_spacing=2.0)
+    assert (cfg.scene.num_envs, cfg.scene.env_spacing) == (4, 2.0)
+    assert ws.env_cfg().to_dict() == ws.LWv0EnvCfg().to_dict()

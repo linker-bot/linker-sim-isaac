@@ -179,7 +179,7 @@ def test_arm_controller_limits(side):
 def test_the_motor_model_and_its_shaft_inertia(assembly):
     """motor.yaml names the model linker_sim_isaac.hand runs; a geared-shaft-v2 motor has a
     shaft inertia (one value or one per shaft)."""
-    if not assets.root(assembly).is_dir():
+    if not (assets.root(assembly) / f"{assembly}.xml").is_file():
         pytest.skip(f"the installed linker-lw-v0 has no {assembly}")
     motor = assets.motor("left", assembly)
     assert motor["model"] in assets.MOTOR_MODELS
@@ -219,16 +219,40 @@ def test_v2_constants_one_or_one_per_shaft(monkeypatch):
     assert motor_file(monkeypatch, model="geared-shaft-v2", shaft_inertia=0.1)["shaft_inertia"] == 0.1
 
 
+V2 = {"model": "geared-shaft-v2"}
+
+
 @pytest.mark.parametrize(
     "changes, match",
     [
         ({"model": "geared-shaft-v3"}, "implements"),
-        ({"shaft_inertia": [0.1, 0.1]}, "2 values of shaft_inertia for 6 shafts"),
-        ({"shaft_inertia": -0.1}, "shaft_inertia negative"),
-        ({"viscosity": [20.0, 20.0, -4.2, 4.2, 4.2, 4.2]}, "viscosity negative"),
-        ({"speed_limit": -1.0}, "speed_limit negative"),
+        ({**V2, "shaft_inertia": [0.1, 0.1]}, "2 values of shaft_inertia for 6 shafts"),
+        ({**V2, "shaft_inertia": -0.1}, "shaft_inertia negative or not finite"),
+        ({**V2, "shaft_inertia": float("inf")}, "shaft_inertia negative or not finite"),
+        ({**V2, "viscosity": [20.0, 20.0, -4.2, 4.2, 4.2, 4.2]}, "viscosity negative"),
+        ({**V2, "viscosity": [20.0, 20.0, float("nan"), 4.2, 4.2, 4.2]}, "viscosity negative or not finite"),
+        ({**V2, "speed_limit": -1.0}, "speed_limit negative"),
+        ({**V2, "speed_limit": float("nan")}, "speed_limit negative or not finite"),
+        ({**V2, "advancing_cap": float("inf")}, "advancing_cap negative or not finite"),
+        ({**V2, "output_damping": 100.0}, "viscosity \\+ passive damping negative"),
     ],
 )
 def test_motor_constants_outside_the_domain_are_refused(monkeypatch, changes, match):
     with pytest.raises(ValueError, match=match):
         motor_file(monkeypatch, **changes)
+
+
+def test_scalar_output_damping_and_null_shaft_inertia(monkeypatch):
+    """A constant given once for every shaft, and ``shaft_inertia: null`` (no spin-up limit)."""
+    motor = motor_file(monkeypatch, **V2, output_damping=20.0, shaft_inertia=None)
+    reference = motor_file(monkeypatch, **V2, output_damping=[20.0] * 6)
+    assert motor["output_damping"] == 20.0 and motor["shaft_inertia"] == 0.0
+    assert motor["passive_damping"] == reference["passive_damping"]
+    data = dict(assets._data("hands/o6/motor.yaml"), **V2, shaft_inertia=None)
+    real = assets._data
+    monkeypatch.setattr(assets, "_data", lambda name: data if name == "hands/o6/motor.yaml" else real(name))
+    assets.motor.cache_clear()
+    try:
+        assert assets.motor("left")["shaft_inertia"] == 0.0  # null, not absent
+    finally:
+        assets.motor.cache_clear()

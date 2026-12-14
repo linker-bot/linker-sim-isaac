@@ -87,9 +87,10 @@ def test_urdf_speeds_are_the_motor_speed_limits():
         assert tuple(velocity[n] for n in names) == pytest.approx(motor["speed_limit"], abs=1e-6)
 
 
-def test_motor_moves_each_shaft_at_most_at_its_own_speed_limit():
-    """Unloaded, every shaft reaches its target, each no faster than its own speed limit and
-    close to it (the viscosity leaves 25 % of the torque budget in reserve)."""
+def test_v1_motor_moves_each_shaft_at_most_at_its_own_speed_limit():
+    """geared-shaft-v1 on the O30's constants (K = 20, a speed limit per shaft): unloaded, every
+    shaft reaches its target, each no faster than its own speed limit and close to it (the
+    viscosity leaves 25 % of the torque budget in reserve)."""
     from linker_sim_isaac.hand import HandMotor
 
     motor = assets.motor("left", A)
@@ -109,6 +110,43 @@ def test_motor_moves_each_shaft_at_most_at_its_own_speed_limit():
         previous = shaft.clone()
     torch.testing.assert_close(previous, target.double(), rtol=0, atol=1e-6)
     assert (fastest > 0.99 * speed).all()  # and that fast: the speed limit, not the torque, binds
+
+
+def test_v2_motor_moves_each_shaft_at_its_own_speed_limit():
+    """geared-shaft-v2, what the O30 runs, through HandMotorV2 and the fused guard: unloaded (the
+    joint moves with the shaft), every shaft reaches its target exactly, at most at its own speed
+    limit per physics step, and spins up to it (the viscosity leaves budget in reserve)."""
+    from linker_sim_isaac.hand import HandMotorV2
+
+    motor = assets.motor("left", A)
+    if motor["model"] != "geared-shaft-v2":
+        pytest.skip(f"the installed O30 motor is {motor['model']}")
+    limits = assets.joint_limits("left", A)
+    lower = torch.tensor([limits[s][0] for s in motor["shafts"]])
+    upper = torch.tensor([limits[s][1] for s in motor["shafts"]])
+    dt, kp = 1 / 480, torch.full((1, 20), 500.0)
+    m = HandMotorV2(lower[None].clone(), kp[0], lower, upper, motor, dt)
+    m.decide(upper[None])
+    speed = torch.tensor(motor["speed_limit"], dtype=torch.float64)
+    q, qd, out = torch.zeros(1, 20), torch.zeros(1, 20), torch.zeros(1, 20)
+    cap, joints = torch.full((1, 20), 1e3), torch.arange(20, dtype=torch.int32)
+    fastest = torch.zeros(20, dtype=torch.float64)
+    for _ in range(480 * 4):
+        q.copy_(m.shaft.float())
+        qd.copy_(m.speed.float())
+        m.step(q, qd, kp, torch.ones(1, 20), cap, joints, out)
+        assert (m.speed[0] <= speed + 1e-9).all()
+        fastest = torch.maximum(fastest, m.speed[0])
+    torch.testing.assert_close(m.shaft, upper[None].double(), rtol=0, atol=1e-6)
+    assert (fastest > 0.99 * speed).all()
+
+
+def test_motor_constants_are_motor_yamls():
+    data = motor_yaml()
+    motor = assets.motor("left", A)
+    assert motor["model"] == data["model"]
+    if motor["model"] == "geared-shaft-v2":
+        assert motor["shaft_inertia"] == tuple(float(v) for v in data["shaft_inertia"]) and len(motor["shaft_inertia"]) == 20
 
 
 # ---------------------------------------------------------------- station
