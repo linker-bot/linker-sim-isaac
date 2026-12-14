@@ -1,4 +1,4 @@
-"""The O6 motor model: self-locking shafts, the torque budget, the speed limit (CPU)."""
+"""The hand motor model geared-shaft-v1 (``HandMotor``, kept for robot files that name it): self-locking shafts, the torque budget, the speed limit (CPU). geared-shaft-v2 is tested in test_motor_v2.py."""
 
 import pytest
 import torch

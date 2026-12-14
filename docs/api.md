@@ -328,15 +328,19 @@ The servo model keeps each drive's torque this far [N·m] below its cap (1.0).
 
 ## `linker_sim_isaac.hand`
 
-The O6 hand. Its six motors drive through self-locking gears: a shaft moves toward its
-target, as fast as its torque allows, and a load can stop it but never push it back. A
-pushed finger deflects through the transmission's compliance and springs back, and a grasp
-holds without a command. The model (`geared-shaft-v1`, defined in linker-sim-assets'
-README, "Robot controllers") reads its constants from `hands/o6/motor.yaml`.
+The hands. The O6's six motors (and the O30's 20, assembly `lw_v0_o30`) drive through
+self-locking gears: a shaft moves toward its target, as fast as its torque allows, and a load
+can stop it but never push it back. A pushed finger deflects through the transmission's
+compliance and springs back, and a grasp holds without a command. The motor model and its
+constants are the hand's `motor.yaml` (`hands/o6/`, `hands/o30/`; the models are defined in
+linker-sim-assets' documentation, "Hand motor"):
 
-The O30 (assembly `lw_v0_o30`) is driven by the same model and terms, a motor on each of its
-20 joints, with its constants from `hands/o30/motor.yaml` (a speed limit per shaft) and the
-torque guard on every drive; it has no couplings.
+- `geared-shaft-v2` (`HandMotorV2`): the shaft is updated every physics step from that step's
+  measured joint position and speed, fused with the torque guard in one Warp kernel.
+- `geared-shaft-v1` (`HandMotor`): the shaft advances once per decision; kept for robot files
+  that name it.
+
+Either way the torque guard keeps every hand drive 1 N·m within its force limit.
 
 ### `HandActionCfg`
 
@@ -360,10 +364,39 @@ shaft's previous target; the motor model never moves a shaft outside the joint's
 - `processed_actions`: the shaft targets in effect (N, K) [rad], as commanded.
 - `shaft`: the motor shaft positions (N, K) [rad].
 - `get_state()`, `set_state(state)`: the last command, the targets in effect, the guarded
-  drive targets and the motor's state (shafts, last measured joints, this decision's per-step
-  targets); as on `ArmAction`.
+  drive targets and the motor's state (v2: shafts, shaft speeds, the motor's targets; v1:
+  shafts, last measured joints, this decision's per-step targets); as on `ArmAction`.
 - `process_actions(actions)`, `apply_actions()`, `reset(env_ids=None)`: the `ActionTerm`
   interface.
+
+### `HandMotorV2`
+
+`HandMotorV2(q, kp, lower, upper, motor, physics_dt)`: the motor model `geared-shaft-v2` for
+N hands of K shafts, on any torch device. `kp`, `lower`, `upper`: the joints' drive stiffness
+and range (K each); `motor`: the motor's constants (`assets.motor`); `physics_dt` [s]. Its
+state, `shaft`, `speed` and `target` (N, K), is float64 and updated in place; `request` holds
+the latest drive targets before the guard (float32).
+
+- `decide(target)`: once per decision, the shaft targets (N, K) [rad], clamped into the range;
+  a non-finite value keeps that shaft's target.
+- `step(q, qd, kp, kd, cap, joints, out, margin=arm.TORQUE_GUARD_MARGIN)`: one physics step:
+  advance the shafts and write the guarded drive targets (float32) into `out` (N, K). `q`, `qd`,
+  `kp`, `kd`, `cap` are the articulation's float32 arrays (N, J); `joints` (K, int32) the
+  driven columns. One recorded Warp launch, replayed while the arrays stay the same.
+- `reset(q, rows=slice(None))`: those hands' shafts at `q` clamped into the range, at rest,
+  their targets on the shafts.
+- `STATE`, `CONSTANTS`: the state's names in `HandAction.get_state()`, the kernel's constant rows.
+
+### `HandMotor`
+
+`HandMotor(q, kp, lower, upper, motor, steps_per_decision, decision_dt)`: the motor model
+`geared-shaft-v1`.
+
+- `decide(q, target)`: once per decision, advance the shafts toward `target` given the
+  measured `q`; returns the shafts.
+- `step_target()`: the next physics step's drive target (before the guard).
+- `reset(q, rows=slice(None))`: those hands' shafts at `q` clamped into the range.
+- `STATE`: the state's names in `HandAction.get_state()`.
 
 ### `SHAFTS`
 

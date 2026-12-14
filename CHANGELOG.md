@@ -7,6 +7,14 @@ version.
 
 ## Unreleased
 
+- **Hand motor `geared-shaft-v2`** for every hand whose `motor.yaml` names it (linker-sim-assets
+  from this release on: the O6 and the O30): the shaft is updated every physics step from the
+  measured joint position and speed, with an optional `shaft_inertia`, fused with the torque
+  guard in one Warp kernel (`hand.HandMotorV2`; float64 state). A finger closing on a stop no
+  longer jams far beyond its torque budget, and a loaded finger no longer coasts on. Robot files
+  that name `geared-shaft-v1` still run it (`hand.HandMotor`). `HandAction.get_state()` holds
+  the v2 motor's shafts, speeds and targets. `tests/data/drive_reference.npz` is re-recorded
+  with v2 (`tests/gpu/record_drive_reference.py`).
 - **LW-v0 with O30 hands** (linker-sim-assets' assembly `lw_v0_o30`; needs a `linker-lw-v0`
   that contains it): `workstation.env_cfg("lw_v0_o30")`, registered as `Linker-LW-v0-O30`,
   builds the station with a LinkerHand O30 (20 driven joints) on each arm, the same arms,
