@@ -22,7 +22,7 @@ import pytest
 import torch
 
 from linker_sim_isaac import arm, assets
-from linker_sim_isaac.hand import HandMotorV2
+from linker_sim_isaac.hand import HandMotor, HandMotorV2
 
 REFERENCE = np.load(Path(__file__).with_name("data") / "drive_reference.npz")
 SIDES = ("left", "right")
@@ -132,3 +132,56 @@ def test_reference_gains_are_lw_v0s():
         np.testing.assert_allclose(REFERENCE[f"{part}_kp"], kp, rtol=1e-6)
         np.testing.assert_allclose(REFERENCE[f"{part}_kd"], kd, rtol=1e-6)
         np.testing.assert_allclose(REFERENCE[f"{part}_cap"], cap, rtol=1e-6)
+
+
+# ---------------------------------------------------------------- geared-shaft-v1
+
+V1 = np.load(Path(__file__).with_name("data") / "drive_reference_v1.npz")
+"""The reference recorded with the hand motor ``geared-shaft-v1`` (LW-v0 0.6.0 / linker-lw-v0
+1.0.0, whose ``hands/o6/motor.yaml`` is ``data/o6_motor_v1.yaml``), the same script: robot
+files that name v1 still run it."""
+
+
+@pytest.fixture
+def v1_motor(monkeypatch):
+    """LW-v0's hand motor read from linker-lw-v0 1.0.0's motor.yaml (geared-shaft-v1)."""
+    import yaml
+
+    data = yaml.safe_load((Path(__file__).with_name("data") / "o6_motor_v1.yaml").read_text())
+    real = assets._data
+    monkeypatch.setattr(assets, "_data", lambda name: data if name == "hands/o6/motor.yaml" else real(name))
+    assets.motor.cache_clear()
+    yield assets.motor
+    assets.motor.cache_clear()
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_v1_hand_motor_reproduces_the_v1_hand_requests(side, v1_motor):
+    motor_constants = v1_motor(side)
+    assert motor_constants["model"] == "geared-shaft-v1" and "shaft_inertia" not in motor_constants
+    commands = torch.from_numpy(V1[f"{side}/hand_command"])
+    q_at_decision = torch.from_numpy(V1[f"{side}/hand_q_at_decision"])
+    motor = HandMotor(
+        torch.from_numpy(V1[f"{side}/hand_q"])[:, 0], V1["hand_kp"], V1["hand_lower"], V1["hand_upper"],
+        motor_constants, steps_per_decision=STEPS, decision_dt=DECISION_DT,
+    )
+    targets = []
+    for k in range(commands.shape[1]):
+        motor.decide(q_at_decision[:, k], commands[:, k])
+        targets += [motor.step_target() for _ in range(STEPS)]
+    torch.testing.assert_close(torch.stack(targets, 1), torch.from_numpy(V1[f"{side}/hand_request"]), rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_torque_guard_reproduces_the_v1_hand_targets(side):
+    kp, kd, cap = (torch.from_numpy(V1[f"hand_{k}"]).expand(2, 6).contiguous() for k in ("kp", "kd", "cap"))
+    q, qd, requested, expected = (torch.from_numpy(V1[f"{side}/hand_{k}"]) for k in ("q", "qd", "request", "target"))
+    joints = torch.arange(6, dtype=torch.int32)
+    targets = torch.stack(
+        [
+            arm.torque_guard(requested[:, t].contiguous(), q[:, t].contiguous(), qd[:, t].contiguous(), kp, kd, cap, joints)
+            for t in range(q.shape[1])
+        ],
+        1,
+    )
+    torch.testing.assert_close(targets, expected, rtol=0, atol=0)
