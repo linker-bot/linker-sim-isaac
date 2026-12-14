@@ -302,13 +302,18 @@ pushed finger deflects through the transmission's compliance and springs back, a
 holds without a command. The model (`geared-shaft-v1`, defined in linker-sim-assets'
 README, "Robot controllers") reads its constants from `hands/o6/motor.yaml`.
 
+The O30 (assembly `lw_v0_o30`) is driven by the same model and terms, a motor on each of its
+20 joints, with its constants from `hands/o30/motor.yaml` (a speed limit per shaft) and the
+torque guard on every drive; it has no couplings.
+
 ### `HandActionCfg`
 
 The configuration of a `HandAction` (an Isaac Lab `ActionTermCfg`). Make it with
 `workstation.hand_action_cfg`.
 
-- `joint_names`: the six actuated joints, in `SHAFTS` order.
-- `motor`: the hand's motor constants (`hands/o6/motor.yaml`). Filled in by
+- `joint_names`: the actuated joints, in the motor's shaft order (the O6's six in `SHAFTS`
+  order).
+- `motor`: the hand's motor constants (`hands/o6/motor.yaml`, or the O30's). Filled in by
   `hand_action_cfg`.
 - `normalized`: `False` (default): targets in radians. `True`: in [-1, 1] over each joint's
   range.
@@ -318,10 +323,10 @@ The configuration of a `HandAction` (an Isaac Lab `ActionTermCfg`). Make it with
 The Isaac Lab `ActionTerm` made from a `HandActionCfg`. A non-finite target keeps that
 shaft's previous target; the motor model never moves a shaft outside the joint's range.
 
-- `action_dim`: 6.
-- `raw_actions`: the last command (N, 6).
-- `processed_actions`: the shaft targets in effect (N, 6) [rad], as commanded.
-- `shaft`: the motor shaft positions (N, 6) [rad].
+- `action_dim`: the number of shafts K: 6 (O6), 20 (O30).
+- `raw_actions`: the last command (N, K).
+- `processed_actions`: the shaft targets in effect (N, K) [rad], as commanded.
+- `shaft`: the motor shaft positions (N, K) [rad].
 - `get_state()`, `set_state(state)`: the last command, the targets in effect, the guarded
   drive targets and the motor's state (shafts, last measured joints, this decision's per-step
   targets); as on `ArmAction`.
@@ -336,6 +341,20 @@ pinky.
 ### `PRESETS`
 
 Shaft targets [rad]: `"open"`, `"close"`, `"pinch"`.
+
+### `O30_CLOSE`
+
+The O30's `"close"` [rad] by joint name without its `lh_`/`rh_` prefix: a power grasp, the
+fingers curled around a cylinder of about 4 cm (MCP pitch 1.0, PIP 1.0, DIP 0.8) and the thumb
+opposed to them (CMC roll 0.5, CMC yaw 1.1, MCP 0.2, IP 0.5). Nothing touches, also on the way
+from `"open"`; the side-roll joints stay at 0 (each finger touches its neighbour beyond about
+2-3 degrees).
+
+### `presets(assembly="lw_v0")`
+
+An assembly's hand presets, name → shaft targets [rad] in its motor's shaft order: `PRESETS`
+for LW-v0; for `"lw_v0_o30"`, `"open"` (every joint at 0, clamped into its range: the home
+pose) and `"close"` (`O30_CLOSE`).
 
 ### `THUMB_OPPOSE_YAW`
 

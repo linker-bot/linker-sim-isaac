@@ -1,7 +1,9 @@
-"""The O6 hand: a self-locking motor model and the ``HandAction`` term.
+"""The hand: a self-locking motor model and the ``HandAction`` term.
 
 The real O6 drives each of its six actuated joints (thumb pitch, thumb yaw, index,
-middle, ring, pinky) with a motor behind a self-locking gear: the motor shaft moves
+middle, ring, pinky) with a motor behind a self-locking gear, and the O30 (on the assembly
+``lw_v0_o30``) each of its 20 joints; the model is the same (``geared-shaft-v1``), with each
+hand's constants. Below, the O6: the motor shaft moves
 toward its target, slowly and only as far as its torque allows, and an external load
 can stop it but never push it back. The finger is connected to the shaft through the
 compliance of the transmission, so a pushed finger deflects a little and springs back
@@ -36,7 +38,14 @@ The stiffness Kp and the shaft range are read from LW-v0's files (the joints' dr
 position limits); the motor's own constants from ``hands/o6/motor.yaml`` (``linker_sim_isaac.assets.motor``,
 which also derives the passive damping each shaft sees from LW-v0's files).
 
-Presets (:data:`PRESETS`, shaft targets in rad) are the hand poses used by the playground.
+The O30 is driven the same way, by :class:`HandMotor` and :class:`HandAction`, over its 20
+joints in ``hands/o30/motor.yaml``'s order (thumb CMC roll, CMC yaw, MCP, IP; then per finger,
+index to pinky, MCP roll, MCP pitch, PIP, DIP): its drive gains (Kp 450 thumb, 175 thumb IP, 700
+finger MCP, 400 PIP, 112.5 DIP) and force limits (21.6 / 8.4 / 33.6 / 19.2 / 5.4 N·m), the torque
+guard on every drive, and a speed limit per shaft. It has no couplings.
+
+Presets (:data:`PRESETS`, shaft targets in rad) are the O6 poses used by the playground;
+:func:`presets` gives an assembly's (the O30's "open" and "close").
 
 Importing this module applies ``linker_sim_isaac.bootstrap()``, so import it before Isaac Lab.
 """
@@ -48,14 +57,18 @@ import linker_sim_isaac
 linker_sim_isaac.bootstrap()
 
 from dataclasses import MISSING
+from functools import cache
 
 import torch
 from isaaclab.managers import ActionTerm, ActionTermCfg
 from isaaclab.utils import configclass
 
-from linker_sim_isaac import arm
+from linker_sim_isaac import arm, assets
 
-__all__ = ["HandAction", "HandActionCfg", "SHAFTS", "PRESETS", "THUMB_OPPOSE_YAW", "thumb_oppose"]
+__all__ = [
+    "HandAction", "HandActionCfg", "SHAFTS", "PRESETS", "O30_CLOSE", "THUMB_OPPOSE_YAW",
+    "presets", "thumb_oppose",
+]
 
 SHAFTS = ("thumb pitch", "thumb yaw", "index", "middle", "ring", "pinky")
 """The six actuated joints, in action order."""
@@ -67,6 +80,47 @@ PRESETS = {
 }
 """Shaft targets [rad]. ``thumb_oppose`` (thumb yaw 1.04, the rest unchanged) is not a full
 target; see :func:`thumb_oppose`."""
+
+O30_CLOSE = {
+    "thumb_cmc_roll": 0.5, "thumb_cmc_yaw": 1.1, "thumb_mcp": 0.2, "thumb_ip": 0.5,
+    **{
+        f"{finger}_{joint}": angle
+        for finger in ("index", "middle", "ring", "pinky")
+        for joint, angle in (("mcp_roll", 0.0), ("mcp_pitch", 1.0), ("pip", 1.0), ("dip", 0.8))
+    },
+}
+"""The O30's "close" [rad] by joint (without the ``{l,r}h_`` prefix): a power grasp, the four
+fingers curled around a cylinder of about 4 cm and the thumb opposed to them. Nothing touches:
+the thumb's tip stays 6.6 mm from the index fingertip (in LW-v0 O30's files), and nothing
+collides on the way from "open" with every shaft at its speed limit. The side-roll (MCP roll)
+joints stay at 0: each finger touches its neighbour beyond about 2-3 degrees."""
+
+
+@cache
+def presets(assembly: str = "lw_v0") -> dict[str, tuple[float, ...]]:
+    """An assembly's hand presets: name -> shaft targets [rad] in its motor's shaft order (both
+    hands alike). LW-v0: :data:`PRESETS`. ``lw_v0_o30``: "open", each joint at 0 clamped into
+    its range (its lower limit where that is above 0: the home pose), and "close",
+    :data:`O30_CLOSE`."""
+    if assembly == "lw_v0":
+        return PRESETS
+    if assembly != "lw_v0_o30":
+        raise ValueError(f"no hand presets for assembly {assembly!r}")
+    result = {}
+    for side in ("left", "right"):
+        shafts = assets.motor(side, assembly)["shafts"]
+        limits = assets.joint_limits(side, assembly)
+        prefix = f"hand_{side[0]}h_"
+        poses = {"open": {}, "close": O30_CLOSE}
+        found = {
+            name: tuple(min(max(pose.get(s.removeprefix(prefix), 0.0), limits[s][0]), limits[s][1]) for s in shafts)
+            for name, pose in poses.items()
+        }
+        if result and found != result:
+            raise ValueError(f"{assembly}: the hands' joint ranges differ, so do their presets")
+        result = found
+    return result
+
 
 THUMB_OPPOSE_YAW = 1.04
 """Thumb yaw [rad] that turns the thumb opposite the index finger (as in ``pinch``)."""
@@ -80,12 +134,16 @@ def thumb_oppose(current: torch.Tensor) -> torch.Tensor:
 
 
 class HandMotor:
-    """The motor model of :mod:`linker_sim_isaac.hand` for N hands, on any torch device.
+    """The motor model of :mod:`linker_sim_isaac.hand` for N hands of K shafts each (the O6's
+    6, the O30's 20), on any torch device.
 
     ``kp``, ``lower`` and ``upper`` are the joints' drive stiffness and position limits
-    (6 values each); ``motor`` holds the motor's constants (``linker_sim_isaac.assets.motor``).
-    Shaft state is kept in float64; the per-step position targets are float32, as the
-    engine's.
+    (K values each); ``motor`` holds the motor's constants (``linker_sim_isaac.assets.motor``;
+    its ``speed_limit`` one value for every shaft or one per shaft). Shaft state is kept in
+    float64; the per-step position targets are float32, as the engine's.
+
+    The whole model is :meth:`decide` and :meth:`step_target` (``geared-shaft-v1``); another
+    motor model replaces those two.
     """
 
     def __init__(self, q, kp, lower, upper, motor: dict, steps_per_decision: int, decision_dt: float):
@@ -101,6 +159,10 @@ class HandMotor:
         self.passive_damping = torch.tensor(motor["passive_damping"], **f64)
         self.motor_stiffness = motor["motor_stiffness"]
         self.speed_limit = motor["speed_limit"]
+        # the most a shaft moves in one decision: dt times its speed limit, in float64 as before
+        speed = self.speed_limit
+        steps = decision_dt * speed if isinstance(speed, (int, float)) else [decision_dt * v for v in speed]
+        self._max_step = torch.tensor(steps, **f64)
         self.shaft = torch.zeros(q.shape, **f64)
         self.previous_q = torch.zeros(q.shape, **f64)
         # fractions of the decision at the end of each physics step: 1/steps, .., 1
@@ -119,8 +181,8 @@ class HandMotor:
         self.targets[:, rows] = shaft.float()
 
     def decide(self, q, target):
-        """Advance every shaft once toward ``target`` (N, 6) [rad], given the measured
-        positions ``q`` (N, 6); return the shaft positions after the decision."""
+        """Advance every shaft once toward ``target`` (N, K) [rad], given the measured
+        positions ``q`` (N, K); return the shaft positions after the decision."""
         q, old = q.double(), self.shaft
         target = torch.minimum(torch.maximum(target.double(), self.lower), self.upper)
         q_speed = (q - self.previous_q) / self.dt
@@ -136,7 +198,7 @@ class HandMotor:
         )
         # Step of the unloaded motor: speed limit, or the viscous losses at this torque.
         free = torch.minimum(
-            torch.full_like(drive, self.dt * self.speed_limit),
+            self._max_step.expand_as(drive),
             self.dt * drive.abs() / (self.viscosity + self.passive_damping),
         )
         # Never against the drive direction (self-locking), never past the target.
@@ -157,16 +219,17 @@ class HandMotor:
         return shaft
 
     def step_target(self):
-        """The position target for the next physics step (float32, N × 6)."""
+        """The position target for the next physics step (float32, N × K)."""
         self.step_index += 1
         return self.targets[min(self.step_index, self.steps) - 1]
 
 
 class HandAction(ActionTerm):
-    """Six shaft targets per decision for one O6 hand, through :class:`HandMotor`.
+    """A shaft target per driven joint per decision for one hand, through :class:`HandMotor`:
+    the O6's six, the O30's 20 (``cfg.motor["shafts"]``).
 
-    Actions are absolute radians in :data:`SHAFTS` order, or normalized: -1 is the lower
-    joint limit, +1 the upper (``cfg.normalized``). Targets outside the joint range are
+    Actions are absolute radians in the motor's shaft order (the O6's: :data:`SHAFTS`), or
+    normalized: -1 is the lower joint limit, +1 the upper (``cfg.normalized``). Targets outside the joint range are
     clamped into it. A non-finite target keeps that shaft's previous target.
     """
 
@@ -177,8 +240,9 @@ class HandAction(ActionTerm):
         if tuple(cfg.joint_names) != tuple(cfg.motor["shafts"]):
             raise ValueError(f"HandAction: joint_names {cfg.joint_names} are not the motor's shafts {cfg.motor['shafts']}")
         ids, names = self._asset.find_joints(cfg.joint_names, preserve_order=True)
-        if len(ids) != 6:
-            raise ValueError(f"HandAction needs the 6 actuated hand joints, got {names}")
+        self._dim = len(cfg.motor["shafts"])
+        if len(ids) != self._dim:
+            raise ValueError(f"HandAction needs the {self._dim} actuated hand joints, got {names}")
         self._joint_ids = torch.tensor(ids, device=self.device)
         data = self._asset.data
         limits = data.joint_pos_limits.torch[0, self._joint_ids]
@@ -192,14 +256,14 @@ class HandAction(ActionTerm):
             steps_per_decision=env.cfg.decimation,
             decision_dt=env.step_dt,
         )
-        self._raw = torch.zeros(self.num_envs, 6, device=self.device)
+        self._raw = torch.zeros(self.num_envs, self._dim, device=self.device)
         self._target = self.motor.shaft.float().clone()
         self._guard_joints = self._joint_ids.to(torch.int32)
-        self._guarded = torch.zeros(self.num_envs, 6, device=self.device)
+        self._guarded = torch.zeros(self.num_envs, self._dim, device=self.device)
 
     @property
     def action_dim(self) -> int:
-        return 6
+        return self._dim
 
     @property
     def raw_actions(self) -> torch.Tensor:
@@ -212,7 +276,7 @@ class HandAction(ActionTerm):
 
     @property
     def shaft(self) -> torch.Tensor:
-        """Motor shaft positions [rad] (N, 6)."""
+        """Motor shaft positions [rad] (N, K)."""
         return self.motor.shaft
 
     def process_actions(self, actions: torch.Tensor):
@@ -265,8 +329,8 @@ class HandActionCfg(ActionTermCfg):
 
     class_type: type = HandAction
     joint_names: list[str] = MISSING
-    """The 6 actuated joints in :data:`SHAFTS` order: the motor's ``shafts``."""
+    """The actuated joints in the motor's ``shafts`` order (the O6's six in :data:`SHAFTS` order)."""
     motor: dict = MISSING
-    """The hand's motor (``linker_sim_isaac.assets.motor(side)``): its shafts and constants."""
+    """The hand's motor (``linker_sim_isaac.assets.motor(side, assembly)``): its shafts and constants."""
     normalized: bool = False
     """Actions in [-1, 1] over the joint range instead of radians."""
