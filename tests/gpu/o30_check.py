@@ -1,6 +1,7 @@
 """Run the station with O30 hands (assembly ``lw_v0_o30``) and report what happened (one JSON line).
 
     python tests/gpu/o30_check.py [num_envs]
+    python tests/gpu/o30_check.py speed [num_envs] [seconds]
 
 Builds ``workstation.env_cfg("lw_v0_o30")`` (``Linker-LW-v0-O30``), then, with every arm and
 hand commanded through its action term:
@@ -16,11 +17,16 @@ arm    Each arm's J1..J4 get a goal 0.1 rad from home, the hands hold "open", fo
        time until every arm joint is within 1e-3 rad of its goal, the final error, how far each
        palm point moved [m].
 
+``speed``: N environments (default 400), the arms at home and both hands switching between
+"open" and "close" every 0.5 s, for ``seconds`` (default 2); reports environment steps per
+second (the first step, which captures the CUDA graph, not counted).
+
 Run as a separate process: Isaac Lab allows one simulation per process.
 """
 
 import json
 import sys
+import time
 
 import gymnasium as gym
 import torch
@@ -114,6 +120,40 @@ def main(num_envs: int) -> dict:
     return result
 
 
+def speed(num_envs: int, seconds: float) -> dict:
+    from isaaclab.app import launch_simulation
+
+    cfg = workstation.env_cfg(ASSEMBLY, num_envs=num_envs)
+    with launch_simulation(cfg, {"headless": True}):
+        env = gym.make("Linker-LW-v0-O30", cfg=cfg).unwrapped
+        env.reset()
+        dev = env.device
+        arms = [env.scene[s].data.default_joint_pos.torch[
+            :, env.scene[s].find_joints(list(workstation.ARM_JOINTS[s]), preserve_order=True)[0]] for s in SIDES]
+        presets = hand.presets(ASSEMBLY)
+        actions = [
+            torch.cat([*arms, *(torch.tensor(presets[k], device=dev).expand(num_envs, -1) for _ in SIDES)], -1)
+            for k in ("close", "open")
+        ]
+        steps = round(seconds / env.step_dt)
+        env.step(actions[0])  # first step compiles and captures the CUDA graph
+        torch.cuda.synchronize()
+        start = time.perf_counter()
+        for k in range(1, steps):
+            env.step(actions[(k // 30) % 2])
+        torch.cuda.synchronize()
+        wall = time.perf_counter() - start
+        q = torch.cat([env.scene[s].data.joint_pos.torch for s in SIDES])
+        result = {"num_envs": num_envs, "simulated_s": steps * env.step_dt, "wall_s": wall,
+                  "env_steps_per_s": num_envs * (steps - 1) / wall, "finite": bool(torch.isfinite(q).all())}
+        env.close()
+    return result
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
-    print("RESULT " + json.dumps(main(int(args[0]) if args else 2)))
+    if args and args[0] == "speed":
+        result = speed(int(args[1]) if len(args) > 1 else 400, float(args[2]) if len(args) > 2 else 2.0)
+    else:
+        result = main(int(args[0]) if args else 2)
+    print("RESULT " + json.dumps(result))
