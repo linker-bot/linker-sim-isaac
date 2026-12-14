@@ -378,6 +378,7 @@ class HandMotorV2:
         self.request = torch.zeros(q.shape, device=q.device, dtype=torch.float32)
         """The drive targets of the latest :meth:`step` before the torque guard."""
         self._launch, self._key, self._arrays, self._state_arrays = None, None, None, None
+        wp.init()  # step() views torch tensors as Warp arrays (a no-op once Warp is initialized)
         self.reset(q)
 
     def reset(self, q, rows=slice(None)):
