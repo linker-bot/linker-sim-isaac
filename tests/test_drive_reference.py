@@ -2,7 +2,8 @@
 
 ``tests/data/drive_reference.npz`` was recorded on the GPU in the LW-v0 environment
 (2 environments, 6 s, both arms and hands) with this repository's ``ArmAction`` and
-``HandAction`` (LW-v0 0.6.0, hand motor ``geared-shaft-v1``). The script: arm
+``HandAction`` (``tests/gpu/record_drive_reference.py``; hand motor ``geared-shaft-v2``,
+``hand_motor_model`` in the file; the O6's joints with solimplimit 0.95). The script: arm
 joints following sinusoids near home as Hermite points with velocities, then a 0.1 rad step
 of J1 that drives the PD torque into the arm's torque guard; the hands closing (the thumb
 loads against the index finger), opening, pinching, opposing the thumb, then closing again
@@ -21,7 +22,7 @@ import pytest
 import torch
 
 from linker_sim_isaac import arm, assets
-from linker_sim_isaac.hand import HandMotor
+from linker_sim_isaac.hand import HandMotorV2
 
 REFERENCE = np.load(Path(__file__).with_name("data") / "drive_reference.npz")
 SIDES = ("left", "right")
@@ -68,24 +69,33 @@ def test_servo_model_reproduces_the_arm_targets(side):
     assert ref(side, "arm_guard").any(), "the reference must exercise the torque guard"
 
 
+def test_the_reference_is_the_motor_lw_v0_runs():
+    assert str(REFERENCE["hand_motor_model"]) == assets.motor("left")["model"] == "geared-shaft-v2"
+
+
 @pytest.mark.parametrize("side", SIDES)
 def test_hand_motor_reproduces_the_hand_requests(side):
-    commands, q_at_decision = ref(side, "hand_command"), ref(side, "hand_q_at_decision")
-    expected = ref(side, "hand_request")
-    motor = HandMotor(
-        ref(side, "hand_q")[:, 0],
-        REFERENCE["hand_kp"],
-        REFERENCE["hand_lower"],
-        REFERENCE["hand_upper"],
-        assets.motor(side),
-        steps_per_decision=STEPS,
-        decision_dt=DECISION_DT,
+    """The recorded commands and measured joint states through HandMotorV2 on the CPU (the
+    kernel fused with the guard): the drive targets before and after the guard are the
+    recorded ones, bit for bit."""
+    commands = ref(side, "hand_command")
+    steps = REFERENCE[f"{side}/hand_q"].shape[1]
+    motor = HandMotorV2(
+        ref(side, "hand_q")[:, 0], REFERENCE["hand_kp"], REFERENCE["hand_lower"], REFERENCE["hand_upper"],
+        assets.motor(side), physics_dt=1 / int(REFERENCE["physics_hz"]),
     )
-    targets = []
-    for k in range(commands.shape[1]):
-        motor.decide(q_at_decision[:, k], commands[:, k])
-        targets += [motor.step_target() for _ in range(STEPS)]
-    torch.testing.assert_close(torch.stack(targets, 1), expected, rtol=0, atol=0)
+    kp, kd, cap = (torch.from_numpy(REFERENCE[f"hand_{k}"]).expand(2, 6).contiguous() for k in ("kp", "kd", "cap"))
+    joints, out = torch.arange(6, dtype=torch.int32), torch.zeros(2, 6)
+    requests, targets = [], []
+    for t in range(steps):
+        if t % STEPS == 0:
+            motor.decide(commands[:, t // STEPS])
+        q, qd = ref(side, "hand_q")[:, t].contiguous(), ref(side, "hand_qd")[:, t].contiguous()
+        motor.step(q, qd, kp, kd, cap, joints, out)
+        requests.append(motor.request.clone())
+        targets.append(out.clone())
+    for name, got in (("hand_request", requests), ("hand_target", targets)):
+        torch.testing.assert_close(torch.stack(got, 1), ref(side, name), rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("side", SIDES)
