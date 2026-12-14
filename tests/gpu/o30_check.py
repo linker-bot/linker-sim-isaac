@@ -135,7 +135,7 @@ def speed(num_envs: int, seconds: float) -> dict:
             torch.cat([*arms, *(torch.tensor(presets[k], device=dev).expand(num_envs, -1) for _ in SIDES)], -1)
             for k in ("close", "open")
         ]
-        steps = round(seconds / env.step_dt)
+        steps = max(2, round(seconds / env.step_dt))
         env.step(actions[0])  # first step compiles and captures the CUDA graph
         torch.cuda.synchronize()
         start = time.perf_counter()
@@ -144,7 +144,7 @@ def speed(num_envs: int, seconds: float) -> dict:
         torch.cuda.synchronize()
         wall = time.perf_counter() - start
         q = torch.cat([env.scene[s].data.joint_pos.torch for s in SIDES])
-        result = {"num_envs": num_envs, "simulated_s": steps * env.step_dt, "wall_s": wall,
+        result = {"num_envs": num_envs, "simulated_s": (steps - 1) * env.step_dt, "wall_s": wall,
                   "env_steps_per_s": num_envs * (steps - 1) / wall, "finite": bool(torch.isfinite(q).all())}
         env.close()
     return result

@@ -16,7 +16,8 @@ linker-sim-isaac is an Isaac Lab extension: an LW-v0 environment is an ordinary 
 `ManagerBasedRLEnv`, and everything Isaac Lab provides on it (the scene's assets and their
 `data`, the managers, sensors, learners) is Isaac Lab's API, not repeated here. linker-sim-isaac
 promises the names it gives to that environment: the scene entities, the action terms, the
-observation, event and termination terms listed below, and the gym id `Linker-LW-v0`. The
+observation, event and termination terms listed below, and the gym ids `Linker-LW-v0` and
+`Linker-LW-v0-O30` (LW-v0 with O30 hands). The
 names of LW-v0's bodies, joints, sites and cameras are those of its files, which
 linker-sim-assets keeps fixed throughout 1.x.
 
@@ -372,20 +373,22 @@ shaft's previous target; the motor model never moves a shaft outside the joint's
 ### `HandMotorV2`
 
 `HandMotorV2(q, kp, lower, upper, motor, physics_dt)`: the motor model `geared-shaft-v2` for
-N hands of K shafts, on any torch device. `kp`, `lower`, `upper`: the joints' drive stiffness
-and range (K each); `motor`: the motor's constants (`assets.motor`); `physics_dt` [s]. Its
-state, `shaft`, `speed` and `target` (N, K), is float64 and updated in place; `request` holds
-the latest drive targets before the guard (float32).
+N hands of K shafts, on any torch device. `q`: the measured joint positions (N, K); `kp`,
+`lower`, `upper`: the joints' drive stiffness and range (K each, the same for every hand);
+`motor`: the motor's constants (`assets.motor`); `physics_dt` [s]. Its state, `shaft`, `speed`
+and `target` (N, K), is float64 and updated in place (mutate it, never rebind it); `request`
+holds the latest drive targets before the guard (float32). Constants outside the model's domain
+(negative, non-finite) raise `ValueError`.
 
 - `decide(target)`: once per decision, the shaft targets (N, K) [rad], clamped into the range;
   a non-finite value keeps that shaft's target.
 - `step(q, qd, kp, kd, cap, joints, out, margin=arm.TORQUE_GUARD_MARGIN)`: one physics step:
   advance the shafts and write the guarded drive targets (float32) into `out` (N, K). `q`, `qd`,
   `kp`, `kd`, `cap` are the articulation's float32 arrays (N, J); `joints` (K, int32) the
-  driven columns. One recorded Warp launch, replayed while the arrays stay the same.
+  driven columns. One recorded Warp launch, replayed while the arrays stay the same buffers
+  with the same shapes, strides and types; they are checked (`ValueError`) when it is recorded.
 - `reset(q, rows=slice(None))`: those hands' shafts at `q` clamped into the range, at rest,
   their targets on the shafts.
-- `STATE`, `CONSTANTS`: the state's names in `HandAction.get_state()`, the kernel's constant rows.
 
 ### `HandMotor`
 
@@ -396,7 +399,6 @@ the latest drive targets before the guard (float32).
   measured `q`; returns the shafts.
 - `step_target()`: the next physics step's drive target (before the guard).
 - `reset(q, rows=slice(None))`: those hands' shafts at `q` clamped into the range.
-- `STATE`: the state's names in `HandAction.get_state()`.
 
 ### `SHAFTS`
 

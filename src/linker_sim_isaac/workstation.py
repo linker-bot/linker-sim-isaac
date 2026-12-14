@@ -112,6 +112,12 @@ knuckles (the MCP pitch axes) 0.084-0.098 above the wrist, so the point again li
 front of the palm, halfway between wrist and knuckles."""
 
 
+def _palm_offset(assembly: str) -> tuple[float, float, float]:
+    if assembly not in PALM_OFFSETS:
+        raise ValueError(f"unknown assembly {assembly!r}; one of {tuple(PALM_OFFSETS)}")
+    return PALM_OFFSETS[assembly]
+
+
 def hand_joints(side: str, assembly: str = assets.NAME) -> tuple[str, ...]:
     """The driven hand joints of one unit, in the motor's shaft order: :data:`HAND_JOINTS` for
     LW-v0, the O30's 20 for ``lw_v0_o30`` (all of its joints)."""
@@ -213,8 +219,13 @@ class LWv0SceneCfg(InteractiveSceneCfg):
 
 
 def scene_cfg(assembly: str = assets.NAME, **options) -> LWv0SceneCfg:
-    """An :class:`LWv0SceneCfg` with the parts of an assembly (``options``: e.g. ``num_envs``,
-    ``env_spacing``)."""
+    """An :class:`LWv0SceneCfg` with the parts of an assembly (``options``: its fields, e.g.
+    ``num_envs``, ``env_spacing``; another name raises ``ValueError``)."""
+    import dataclasses
+
+    assets._check(assembly)
+    if unknown := sorted(set(options) - {f.name for f in dataclasses.fields(LWv0SceneCfg)}):
+        raise ValueError(f"scene_cfg: LWv0SceneCfg has no fields {unknown}")
     cfg = LWv0SceneCfg(**options)
     if assembly != assets.NAME:
         cfg.left, cfg.right = arm_unit_cfg("left", assembly), arm_unit_cfg("right", assembly)
@@ -344,7 +355,7 @@ def palm_pose_w(robot, assembly: str = assets.NAME):
     side = next(s for s in SIDES if PALM_BODY[s] in robot.body_names)
     body = robot.body_names.index(PALM_BODY[side])
     pose = robot.data.body_link_pose_w.torch[:, body]
-    offset = torch.tensor(PALM_OFFSETS[assembly], device=pose.device, dtype=pose.dtype).expand(len(pose), 3)
+    offset = torch.tensor(_palm_offset(assembly), device=pose.device, dtype=pose.dtype).expand(len(pose), 3)
     return pose[:, :3] + quat_apply(pose[:, 3:7], offset), pose[:, 3:7]
 
 
@@ -360,7 +371,7 @@ def arm_action_cfg(side: str, *, frame: str = "tcp", assembly: str = assets.NAME
     point of the hand (:data:`PALM_OFFSET`; the assembly's hand's, :data:`PALM_OFFSETS`). E.g.
     ``cfg.actions.left_arm = arm_action_cfg("left", command="pose", frame="palm")``.
     """
-    bodies = {"tcp": (TCP_BODY[side], (0.0, 0.0, 0.0)), "palm": (PALM_BODY[side], PALM_OFFSETS[assembly])}
+    bodies = {"tcp": (TCP_BODY[side], (0.0, 0.0, 0.0)), "palm": (PALM_BODY[side], _palm_offset(assembly))}
     if frame not in bodies:
         raise ValueError(f"frame must be 'tcp' or 'palm', not {frame!r}")
     body, offset = bodies[frame]
@@ -449,22 +460,23 @@ def env_cfg(assembly: str = assets.NAME, **scene_options) -> LWv0EnvCfg:
     """The default environment of the station built from ``assembly``: ``LWv0EnvCfg()`` for
     LW-v0; for ``lw_v0_o30`` the same with the O30's units, its top camera and support, a
     ``HandAction`` of 20 shafts per hand (:func:`hand_action_cfg`) and the 27 driven joints of
-    each unit observed (7 arm, then the hand's in its motor's order). ``scene_options`` set
-    e.g. ``num_envs``.
+    each unit observed (7 arm, then the hand's in its motor's order). ``scene_options`` are
+    fields of the scene (:func:`scene_cfg`), e.g. ``num_envs``.
 
-    The assembly must have LW-v0's time step and solver settings (``physics.settings``), which
-    the station is simulated with; otherwise ``ValueError``."""
+    The assembly must have LW-v0's time step, solver settings and capacity
+    (``physics.settings``), which the station is simulated with; otherwise ``ValueError``."""
+    assets._check(assembly)
     cfg = LWv0EnvCfg()
+    if assembly != assets.NAME and physics.settings(assembly) != physics.settings():
+        raise ValueError(f"{assembly}'s time step, solver settings or capacity differ from LW-v0's")
+    cfg.scene = scene_cfg(
+        assembly, **{"num_envs": cfg.scene.num_envs, "env_spacing": cfg.scene.env_spacing, **scene_options}
+    )
     if assembly != assets.NAME:
-        if physics.settings(assembly) != physics.settings():
-            raise ValueError(f"{assembly}'s time step or solver settings differ from LW-v0's")
-        cfg.scene = scene_cfg(assembly, num_envs=cfg.scene.num_envs, env_spacing=cfg.scene.env_spacing)
         for side in SIDES:
             setattr(cfg.actions, f"{side}_hand", hand_action_cfg(side, assembly))
             for kind in ("pos", "vel"):
                 getattr(cfg.observations.policy, f"{side}_joint_{kind}").params["asset_cfg"] = _joints(side, assembly)
-    for key, value in scene_options.items():
-        setattr(cfg.scene, key, value)
     return cfg
 
 

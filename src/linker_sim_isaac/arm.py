@@ -412,7 +412,7 @@ def torque_guard(requested, q, qd, kp, kd, cap, joints, out=None, margin: float 
 
     ``q``, ``qd``, ``kp``, ``kd``, ``cap`` are the articulation's float32 joint arrays (N, J)
     (Warp arrays or torch tensors); ``joints`` (K, int32) selects the driven columns: the
-    arm's seven, or a hand's six (``linker_sim_isaac.hand.HandAction``).
+    arm's seven, or a hand's K shafts (``linker_sim_isaac.hand.HandAction``).
     """
     wp.init()  # no-op once Warp is initialized
     out = torch.empty_like(requested) if out is None else out

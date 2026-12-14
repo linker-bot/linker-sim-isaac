@@ -291,8 +291,9 @@ def motor(side: str, assembly: str = NAME) -> dict:
     limit).
 
     The constants are checked against the model's domains (linker-sim-assets, "Hand motor"):
-    every drive's ``Kp > 0`` and force limit above the torque guard's 1 N·m margin; the
-    motor's constants, ``viscosity + passive_damping`` and ``shaft_inertia`` not negative.
+    every drive's ``Kp > 0`` and force limit (``actuatorfrcrange``, limited) beyond the torque
+    guard's 1 N·m margin both ways; the motor's constants, ``viscosity + passive_damping`` and
+    ``shaft_inertia`` finite and not negative. ``shaft_inertia`` absent or ``null``: 0.
     """
     import mujoco
 
@@ -303,7 +304,7 @@ def motor(side: str, assembly: str = NAME) -> dict:
     v2 = data["model"] == "geared-shaft-v2"
     shafts = _unit_joints(side, "hand", data["shafts"], side[0], assembly)
     keys = ["speed_limit", "advancing_cap", "output_damping", "viscosity"] + (["shaft_inertia"] if v2 else [])
-    data = {"shaft_inertia": 0.0, **data}
+    data = {**data, "shaft_inertia": 0.0 if data.get("shaft_inertia") is None else data["shaft_inertia"]}
     per_shaft = [key for key in keys if isinstance(data[key], list)]
     for key in per_shaft:
         if len(data[key]) != len(shafts):
@@ -313,10 +314,12 @@ def motor(side: str, assembly: str = NAME) -> dict:
     for i, shaft in enumerate(shafts):
         joint = model.joint(f"{side}/{shaft}").id
         (drive,) = [u for u in range(model.nu) if model.actuator_trnid[u, 0] == joint]
-        if not model.actuator_gainprm[drive][0] > 0 or not model.jnt_actfrcrange[joint][1] > 1:
-            bad.append(f"{shaft}: Kp {model.actuator_gainprm[drive][0]}, force limit {model.jnt_actfrcrange[joint][1]}")
+        kp, (low, high) = model.actuator_gainprm[drive][0], model.jnt_actfrcrange[joint]
+        if not (kp > 0 and model.jnt_actfrclimited[joint] and high > 1 and low < -1):
+            bad.append(f"{shaft}: Kp {kp}, force limit {[low, high]} (limited: {bool(model.jnt_actfrclimited[joint])})")
         damping = model.dof_damping[model.jnt_dofadr[joint]] - model.actuator_biasprm[drive][2]
-        damping -= data["output_damping"][i]
+        output_damping = data["output_damping"]
+        damping -= output_damping[i] if isinstance(output_damping, list) else output_damping
         for e in range(model.neq):
             if model.eq_type[e] == mujoco.mjtEq.mjEQ_JOINT and model.eq_obj2id[e] == joint:
                 coefficients = model.eq_data[e][:5]
@@ -328,12 +331,13 @@ def motor(side: str, assembly: str = NAME) -> dict:
     for key in keys:
         constants[key] = tuple(float(v) for v in data[key]) if key in per_shaft else float(data[key])
     for key, value in constants.items():
-        if min(value if isinstance(value, tuple) else (value,)) < 0:
-            bad.append(f"{key} negative")
+        if not all(math.isfinite(v) and v >= 0 for v in (value if isinstance(value, tuple) else (value,))):
+            bad.append(f"{key} negative or not finite")
     viscosity = constants["viscosity"]
     for i, p in enumerate(passive):
-        if (viscosity[i] if isinstance(viscosity, tuple) else viscosity) + p < 0:
-            bad.append(f"{shafts[i]}: viscosity + passive damping negative")
+        losses = (viscosity[i] if isinstance(viscosity, tuple) else viscosity) + p
+        if not (math.isfinite(losses) and losses >= 0):
+            bad.append(f"{shafts[i]}: viscosity + passive damping negative or not finite")
     if bad:
         raise ValueError(f"{name}: constants outside the model's domain: {bad}")
     return {"model": data["model"], "shafts": shafts, **constants, "passive_damping": tuple(passive)}

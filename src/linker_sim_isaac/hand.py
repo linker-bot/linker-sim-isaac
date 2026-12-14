@@ -54,6 +54,7 @@ import linker_sim_isaac
 
 linker_sim_isaac.bootstrap()
 
+import math
 from dataclasses import MISSING
 from functools import cache
 
@@ -147,7 +148,7 @@ class HandMotor:
     physics step, before the torque guard).
     """
 
-    STATE = {"shaft": "shaft", "previous_q": "previous_q", "targets": "targets"}
+    _STATE = {"shaft": "shaft", "previous_q": "previous_q", "targets": "targets"}
     """:meth:`HandAction.get_state` key -> attribute: the motor's state between decisions (and
     ``step_index``)."""
 
@@ -179,7 +180,7 @@ class HandMotor:
 
     def reset(self, q, rows=slice(None)):
         """Start the selected hands with the shaft at the measured joint position."""
-        q = q.double()[rows]
+        q = q[rows].double()
         shaft = torch.minimum(torch.maximum(q, self.lower), self.upper)
         self.shaft[rows] = shaft
         self.previous_q[rows] = q
@@ -249,7 +250,7 @@ def _motor_v2_kernel(
 ):
     """One physics step of geared-shaft-v2 for env n, shaft i (driving joint ``joints[i]`` of the
     articulation's arrays), then the torque guard: the motor's drive target ``request`` and the
-    guarded target ``out``. ``constants[k, i]``: :data:`HandMotorV2.CONSTANTS` k."""
+    guarded target ``out``. ``constants[k, i]``: :data:`HandMotorV2._CONSTANTS` k."""
     n, i = wp.tid()
     j = joints[i]
     stiffness = constants[0, i]
@@ -285,7 +286,7 @@ def _motor_v2_kernel(
     v = wp.min(wp.min(loaded, free), wp.abs(error) / dt)
     if flags[1, i] != 0:  # shaft_inertia > 0: spin-up limit
         spin_up = wp.max(d * w, zero) + dt * wp.max(torque - wp.max(spring, zero), zero) / inertia
-        v = wp.min(wp.min(loaded, free), wp.min(spin_up, wp.abs(error) / dt))
+        v = wp.min(v, spin_up)
     if spring >= torque:  # budget spent, or no torque: self-locked
         v = zero
     else:
@@ -310,21 +311,26 @@ class HandMotorV2:
     the shafts advance every physics step (:meth:`step`, fused with the torque guard in one Warp
     kernel), toward the targets of the latest decision (:meth:`decide`).
 
-    ``kp``, ``lower`` and ``upper`` are the joints' drive stiffness and position limits (K values
-    each); ``motor`` holds the motor's constants (``linker_sim_isaac.assets.motor``: each one value
-    or one per shaft, ``shaft_inertia`` optional); ``physics_dt`` is the physics step [s]. The
-    state, :attr:`shaft`, :attr:`speed` and :attr:`target` (N, K), is float64 and updated in
-    place (fixed buffers); the inputs are the engine's float32 joint arrays, the drive targets
-    float32. Matches linker-lab-dev's numpy reference ``motor_v2.py``.
+    ``q`` (N, K) is the hands' measured joint positions; ``kp``, ``lower`` and ``upper`` are the
+    joints' drive stiffness and position limits (K values each, the same for every hand: a task
+    that randomizes the hand's drive stiffness per environment changes the guard's Kp but not
+    the motor's); ``motor`` holds the motor's constants (``linker_sim_isaac.assets.motor``: each one
+    value or one per shaft, ``shaft_inertia`` optional); ``physics_dt`` is the physics step [s].
+    The state, :attr:`shaft`, :attr:`speed` and :attr:`target` (N, K), is float64 and updated in
+    place (fixed buffers: mutate them, never rebind them); the inputs are the engine's float32
+    joint arrays, the drive targets float32. Matches linker-lab-dev's numpy reference
+    ``motor_v2.py``.
     """
 
-    STATE = {"shaft": "shaft", "speed": "speed", "motor_target": "target"}
+    _STATE = {"shaft": "shaft", "speed": "speed", "motor_target": "target"}
     """:meth:`HandAction.get_state` key -> attribute: the motor's state."""
-    CONSTANTS = ("motor_stiffness", "advancing_cap", "kp", "output_damping", "kp_dt", "denominator",
-                 "speed_limit", "losses", "shaft_inertia", "feed_forward")
+    _CONSTANTS = ("motor_stiffness", "advancing_cap", "kp", "output_damping", "kp_dt", "denominator",
+                  "speed_limit", "losses", "shaft_inertia", "feed_forward")
     """The rows of the kernel's per-shaft constants."""
 
     def __init__(self, q, kp, lower, upper, motor: dict, physics_dt: float):
+        if q.ndim != 2:
+            raise ValueError(f"geared-shaft-v2: q must be (N, K), got shape {tuple(q.shape)}")
         k = q.shape[-1]
         f64 = dict(device=q.device, dtype=torch.float64)
 
@@ -333,45 +339,51 @@ class HandMotorV2:
 
         self.dt = float(physics_dt)
         self.kp, self.lower, self.upper = per_shaft(kp), per_shaft(lower), per_shaft(upper)
+        inertia = motor.get("shaft_inertia")
         c = {key: per_shaft(motor[key]) for key in (
             "motor_stiffness", "advancing_cap", "output_damping", "viscosity", "passive_damping", "speed_limit")}
-        c["shaft_inertia"] = per_shaft(motor.get("shaft_inertia", 0.0))
+        c["shaft_inertia"] = per_shaft(0.0 if inertia is None else inertia)
         losses = c["viscosity"] + c["passive_damping"]
+
+        def ok(x, positive=False):
+            return bool((torch.isfinite(x) & ((x > 0) if positive else (x >= 0))).all())
+
         checks = {
-            "physics_dt > 0": self.dt > 0,
-            "Kp > 0": bool((self.kp > 0).all()),
-            "lower <= upper": bool((self.lower <= self.upper).all()),
-            **{f"{key} >= 0": bool((c[key] >= 0).all()) for key in (
+            "physics_dt > 0": math.isfinite(self.dt) and self.dt > 0,
+            "Kp > 0": ok(self.kp, positive=True),
+            "lower <= upper": bool((torch.isfinite(self.lower) & torch.isfinite(self.upper)).all())
+            and bool((self.lower <= self.upper).all()),
+            **{f"{key} >= 0": ok(c[key]) for key in (
                 "motor_stiffness", "advancing_cap", "output_damping", "viscosity", "speed_limit", "shaft_inertia")},
-            "viscosity + passive_damping >= 0": bool((losses >= 0).all()),
+            "viscosity + passive_damping >= 0": ok(losses),
         }
-        if bad := [name for name, ok in checks.items() if not ok]:
-            raise ValueError(f"geared-shaft-v2: invalid constants: {bad}")
+        if bad := [name for name, good in checks.items() if not good]:
+            raise ValueError(f"geared-shaft-v2: invalid constants (each finite and): {bad}")
         self.constants = c
         kp_dt = self.kp * self.dt
-        lossless, inertia = losses == 0, c["shaft_inertia"] > 0
+        lossless, has_inertia = losses == 0, c["shaft_inertia"] > 0
         rows = {
             "motor_stiffness": c["motor_stiffness"], "advancing_cap": c["advancing_cap"], "kp": self.kp,
             "output_damping": c["output_damping"], "kp_dt": kp_dt,
             "denominator": c["viscosity"] + c["output_damping"] + kp_dt,
             "speed_limit": c["speed_limit"], "losses": torch.where(lossless, 1.0, losses),
-            "shaft_inertia": torch.where(inertia, c["shaft_inertia"], 1.0),
+            "shaft_inertia": torch.where(has_inertia, c["shaft_inertia"], 1.0),
             "feed_forward": c["output_damping"] / self.kp,
         }
-        self._constants = torch.stack([rows[name] for name in self.CONSTANTS]).contiguous()
-        self._flags = torch.stack((lossless, inertia)).to(torch.int32).contiguous()
+        self._constants = torch.stack([rows[name] for name in self._CONSTANTS]).contiguous()
+        self._flags = torch.stack((lossless, has_inertia)).to(torch.int32).contiguous()
         self.shaft = torch.zeros(q.shape, **f64)
         self.speed = torch.zeros(q.shape, **f64)
         self.target = torch.zeros(q.shape, **f64)
         self.request = torch.zeros(q.shape, device=q.device, dtype=torch.float32)
         """The drive targets of the latest :meth:`step` before the torque guard."""
-        self._launch, self._key, self._arrays = None, None, None
+        self._launch, self._key, self._arrays, self._state_arrays = None, None, None, None
         self.reset(q)
 
     def reset(self, q, rows=slice(None)):
         """The selected hands (rows of ``q``, (N, K)): shaft at the measured joint position
         clamped into the range, at rest, target = shaft."""
-        shaft = torch.minimum(torch.maximum(q.double()[rows], self.lower), self.upper)
+        shaft = torch.minimum(torch.maximum(q[rows].double(), self.lower), self.upper)
         self.shaft[rows] = shaft
         self.speed[rows] = 0.0
         self.target[rows] = shaft
@@ -391,11 +403,18 @@ class HandMotorV2:
         ``q``, ``qd`` (the measured joint state at the start of the step), ``kp``, ``kd`` and
         ``cap`` (the drives' gains and force limits, for the guard) are the articulation's
         float32 arrays (N, J), Warp arrays or torch tensors; ``joints`` (K, int32 tensor)
-        selects the driven columns. The launch is recorded once and replayed while the arrays
-        stay the same."""
+        selects the driven columns. The launch is recorded once and replayed while every array
+        (and the motor's state) is the same buffer with the same shape, strides and type; the
+        arrays are checked when it is recorded."""
         arrays = [x if isinstance(x, wp.array) else wp.from_torch(x) for x in (q, qd, kp, kd, cap)]
-        key = (*(a.ptr for a in arrays), joints.data_ptr(), out.data_ptr(), float(margin))
+        mine = (self.shaft, self.speed, self.target, self.request, out, joints)
+        key = (
+            *((a.ptr, a.shape, a.strides, a.dtype) for a in arrays),
+            *((t.data_ptr(), tuple(t.shape), t.stride(), t.dtype) for t in mine),
+            float(margin),
+        )
         if key != self._key:
+            self._check(arrays, joints, out)
             wp.init()
             device = wp.device_from_torch(self.shaft.device)
             self._arrays = [*arrays, wp.from_torch(joints), wp.from_torch(self._constants), wp.from_torch(self._flags),
@@ -407,6 +426,23 @@ class HandMotorV2:
         stream = wp.stream_from_torch(self.shaft.device) if self.shaft.is_cuda else None
         self._launch.launch(stream=stream)
         return out
+
+    def _check(self, arrays, joints, out):
+        """The arrays a launch is recorded on fit the motor: (N, J) float32 with J > every
+        driven column, ``joints`` (K,) int32, ``out`` (N, K) float32."""
+        n, k = self.shaft.shape
+        if tuple(joints.shape) != (k,) or joints.dtype != torch.int32:
+            raise ValueError(f"geared-shaft-v2: joints must be ({k},) int32, got {tuple(joints.shape)} {joints.dtype}")
+        if tuple(out.shape) != (n, k) or out.dtype != torch.float32:
+            raise ValueError(f"geared-shaft-v2: out must be ({n}, {k}) float32, got {tuple(out.shape)} {out.dtype}")
+        columns = int(joints.max()) + 1 if k else 0
+        if k and int(joints.min()) < 0:
+            raise ValueError("geared-shaft-v2: negative joint column")
+        for name, a in zip(("q", "qd", "kp", "kd", "cap"), arrays):
+            if a.ndim != 2 or a.shape[0] != n or a.shape[1] < columns or a.dtype != wp.float32:
+                raise ValueError(
+                    f"geared-shaft-v2: {name} must be ({n}, >= {columns}) float32, got {tuple(a.shape)} {a.dtype}"
+                )
 
 
 class HandAction(ActionTerm):
@@ -473,7 +509,7 @@ class HandAction(ActionTerm):
         if self.cfg.normalized:
             target = self._lower + (actions.clamp(-1, 1) + 1) * 0.5 * (self._upper - self._lower)
         finite = torch.isfinite(actions)
-        self._target = torch.where(finite, target, self._target)
+        torch.where(finite, target, self._target, out=self._target)
         if isinstance(self.motor, HandMotorV2):  # non-finite: the motor keeps its own (float64) target
             self.motor.decide(torch.where(finite, target, torch.nan))
         else:
@@ -498,7 +534,7 @@ class HandAction(ActionTerm):
         """Everything this term carries from one decision to the next (copies): the last
         command, the shaft targets in effect, the guarded drive targets and the motor's state."""
         tensors = {"raw": self._raw, "target": self._target, "guarded": self._guarded}
-        tensors.update({key: getattr(self.motor, name) for key, name in self.motor.STATE.items()})
+        tensors.update({key: getattr(self.motor, name) for key, name in self.motor._STATE.items()})
         state = {k: v.clone() for k, v in tensors.items()}
         if isinstance(self.motor, HandMotor):
             state["step_index"] = self.motor.step_index
@@ -509,7 +545,7 @@ class HandAction(ActionTerm):
         ``ValueError`` before changing anything if the keys, shapes or dtypes differ."""
         arm.check_state(self.get_state(), state, type(self).__name__)
         tensors = {"raw": self._raw, "target": self._target, "guarded": self._guarded}
-        tensors.update({key: getattr(self.motor, name) for key, name in self.motor.STATE.items()})
+        tensors.update({key: getattr(self.motor, name) for key, name in self.motor._STATE.items()})
         for key, tensor in tensors.items():
             tensor.copy_(state[key])
         if isinstance(self.motor, HandMotor):
