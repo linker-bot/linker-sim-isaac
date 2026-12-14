@@ -7,6 +7,16 @@ version.
 
 ## Unreleased
 
+- **LW-v0 with O30 hands** (linker-sim-assets' assembly `lw_v0_o30`; needs a `linker-lw-v0`
+  that contains it): `workstation.env_cfg("lw_v0_o30")`, registered as `Linker-LW-v0-O30`,
+  builds the station with a LinkerHand O30 (20 driven joints) on each arm, the same arms,
+  cameras, support, poses and physics. Each hand is a `HandAction` of 20 shafts with the
+  `geared-shaft-v1` motor read from `hands/o30/motor.yaml` (a speed limit per shaft) and the
+  torque guard on every drive. `hand.presets("lw_v0_o30")` has its "open" and "close" (a power
+  grasp, `hand.O30_CLOSE`). `assets`, `physics` and `workstation` take an `assembly` argument
+  (default `"lw_v0"`, built as before); the O30's USD files convert into `<key>/lw_v0_o30/` of
+  the cache.
+
 ## 2.1.0 (2026-12-02)
 
 - **Gallery entry `l30-cylinder-rotation` 0.1.0**: rotate a cylinder in the L30 left hand.

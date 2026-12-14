@@ -69,6 +69,12 @@ linker-sim-isaac's version, e.g. `"2.0.0"`.
 
 The LW-v0 scene, its frames, the default environment and the action configurations.
 
+The station can also be built with LinkerHand O30 hands, from linker-sim-assets' assembly
+`lw_v0_o30` (`env_cfg("lw_v0_o30")`, registered as `Linker-LW-v0-O30`): LW-v0's arms, cameras,
+support, poses and physics, an O30 (20 driven joints) in place of each O6. The functions
+below that take `assembly` build either; it defaults to `"lw_v0"`, and LW-v0 is built exactly
+as without it.
+
 ### `LWv0EnvCfg`
 
 The default environment, an Isaac Lab `ManagerBasedRLEnvCfg`, registered as `Linker-LW-v0`.
@@ -130,19 +136,38 @@ with the task's `episode_length_s`. When a termination fires, Isaac Lab resets t
 environment inside the same `env.step()`: the returned observation is the reset one, and
 `terminated` or `truncated` (time limits) is True.
 
-### `arm_action_cfg(side, *, frame="tcp", **options)`
+### `env_cfg(assembly="lw_v0", **scene_options)`
+
+The default environment of the station built from `assembly`: `LWv0EnvCfg()` for LW-v0. For
+`"lw_v0_o30"`, the same environment with the O30 units (`scene_cfg("lw_v0_o30")`), a
+`hand_action_cfg(side, "lw_v0_o30")` per hand (20 shaft targets [rad] each) and the 27 driven
+joints of each unit observed (`ARM_JOINTS[side]`, then `hand_joints(side, "lw_v0_o30")`).
+`scene_options` set fields of the scene, e.g. `num_envs=4`. Raises `ValueError` if the
+assembly's time step or solver settings are not LW-v0's.
+
+### `scene_cfg(assembly="lw_v0", **options)`
+
+An `LWv0SceneCfg` (`options`: its fields, e.g. `num_envs`) with the four parts of `assembly`.
+
+### `arm_action_cfg(side, *, frame="tcp", assembly="lw_v0", **options)`
 
 An `arm.ArmActionCfg` for the arm `side` (`"left"` or `"right"`), with its joints and
 bodies filled in. `options` are the configuration's fields (`command`, `interpolation`,
 `stream`, `limits`, `ik_damping`, and Isaac Lab's `class_type` for a subclass of
 `ArmAction`). For pose commands, `frame` is the commanded frame:
 `"tcp"`, the arm's tool point (what the real controller reports), or `"palm"`, the palm
-point of the hand (`PALM_OFFSET`).
+point of the hand (`PALM_OFFSETS[assembly]`).
 
-### `hand_action_cfg(side, **options)`
+### `hand_action_cfg(side, assembly="lw_v0", **options)`
 
-A `hand.HandActionCfg` for the hand `side`, with its joints and motor filled in; `options`:
-e.g. `normalized=True`.
+A `hand.HandActionCfg` for the hand `side` of `assembly` (the O6's 6 shafts, the O30's 20),
+with its joints and motor filled in; `options`: e.g. `normalized=True`.
+
+### `hand_joints(side, assembly="lw_v0")`
+
+The driven hand joints of a unit, in its motor's shaft order: `HAND_JOINTS[side]` for LW-v0;
+for `"lw_v0_o30"` all 20 joints of the O30 (`hands/o30/motor.yaml`: thumb CMC roll, CMC yaw,
+MCP, IP, then per finger, index to pinky, MCP roll, MCP pitch, PIP, DIP).
 
 ### `home_action(env)`
 
@@ -150,20 +175,22 @@ The action (N, dim) that holds every arm and hand at home. For arms with joint c
 (any stream but `"samples"`) and every hand, converting home angles to normalized hand
 inputs when configured; raises for other arm commands.
 
-### `palm_pose_w(robot)`
+### `palm_pose_w(robot, assembly="lw_v0")`
 
 World pose of an arm unit's palm point: position (N, 3) and quaternion (N, 4).
-`robot` is the unit's articulation, `env.scene["left"]` or `env.scene["right"]`.
+`robot` is the unit's articulation, `env.scene["left"]` or `env.scene["right"]`, in a station
+of `assembly`.
 
-### `camera_cfg(name, width=None, height=None)`
+### `camera_cfg(name, width=None, height=None, assembly="lw_v0")`
 
 An Isaac Lab `CameraCfg` for the camera stream `name` (a key of `CAMERAS`): the real
 camera's resolution, intrinsics, rate and image types, rendered by Newton's Warp renderer.
 `width` and `height` [px], given together, set another image size of the real camera's
 aspect ratio, and the intrinsics are scaled to it; another aspect ratio (or only one of the
-two) raises `ValueError`. Add it to a scene: `cfg.scene.top = camera_cfg("top")`.
+two) raises `ValueError`. Add it to a scene: `cfg.scene.top = camera_cfg("top")`; in a
+station of another assembly, pass it (`camera_cfg("left_rgb", assembly="lw_v0_o30")`).
 
-### `body_path(part, body)`
+### `body_path(part, body, assembly="lw_v0")`
 
 The path of a rigid body below a part's root prim (part: `"left"`, `"right"`,
 `"top_camera"`, `"support"`), for sensors that need a prim path, e.g.
@@ -195,6 +222,11 @@ Side → the hand's base body, which carries the palm point.
 
 The palm point in the `PALM_BODY` frame: (0.055, 0, 0.055) m, the centre of the palm,
 3.5 cm in front of its surface.
+
+### `PALM_OFFSETS`
+
+Assembly → its hand's palm point in the `PALM_BODY` frame: `"lw_v0"`: `PALM_OFFSET`;
+`"lw_v0_o30"`: (0.058, 0, 0.048) m, the O30 palm's centre, 3.5 cm in front of its surface.
 
 ### `CAMERAS`
 
