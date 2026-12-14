@@ -6,18 +6,26 @@ tag named in ``pyproject.toml`` (``uv.lock`` locks its commit). The scene ``lw_v
 ``top_camera``, ``support``) at their poses and holds the solver options and the ``home``
 keyframe; the parts' files hold the cameras' intrinsics. This module reads them from there.
 
+The station can also be built from another assembly of the same layout (:data:`ASSEMBLIES`):
+``lw_v0_o30``, LW-v0 with LinkerHand O30 hands (``assemblies/lw_v0_o30/``: the same arms,
+cameras, support, poses and solver options, units named the same way). Every function below
+takes ``assembly`` (default ``"lw_v0"``); LW-v0 is read exactly as before.
+
 The package also holds what the robot files cannot describe, the constants of the real
-controllers: the O6 hand motor (``hands/o6/motor.yaml``, :func:`motor`) and the AR5_08 arm's
-motion limits (``arms/ar5_08/controller.yaml``, :func:`controller`). linker-sim-assets' README,
-"Robot controllers", defines both models; ``linker_sim_isaac.hand`` and ``linker_sim_isaac.arm`` implement them.
+controllers: the hand motor (``hands/<hand>/motor.yaml``, :func:`motor`; the O6's for LW-v0,
+the O30's for ``lw_v0_o30``) and the AR5_08 arm's motion limits (``arms/ar5_08/controller.yaml``,
+:func:`controller`). linker-sim-assets' README, "Robot controllers", defines both models;
+``linker_sim_isaac.hand`` and ``linker_sim_isaac.arm`` implement them.
 
 Isaac Lab spawns USD. On first use each part's MJCF is converted with mujoco-usd-converter
-into the user cache (``~/.cache/linker-sim-isaac/usd/<key>/<part>.usd``, about 1 s for all four);
-the key is a hash of the package's files and the converter's version, so new files convert
-again and unchanged ones are reused. Two settings the converter does not write are added:
+into the user cache (``~/.cache/linker-sim-isaac/usd/<key>/<part>.usd``, about 1 s for all four;
+another assembly's in ``<key>/<assembly>/``); the key is a hash of the package's files and the
+converter's version, so new files convert again and unchanged ones are reused. Two settings the
+converter does not write are added:
 
 - ``newton:maxHullVertices = -1`` on every collision mesh: the meshes already are exact
-  convex hulls, and Newton would otherwise reduce them to 64 vertices.
+  convex hulls, and Newton would otherwise reduce them to 64 vertices (the O30's hand hulls
+  have at most 128 vertices, its adapter's 130).
 - ``mjc:gravcomp`` copied from the converter's ``mjc:body:gravcomp``, the name Newton reads:
   without it the robot's bodies are not gravity-compensated in Isaac Lab (they are in MJCF).
 
@@ -37,34 +45,46 @@ import xml.etree.ElementTree as ET
 from functools import cache
 from pathlib import Path
 
-__all__ = ["NAME", "root", "path"]
+__all__ = ["NAME", "ASSEMBLIES", "root", "path"]
 
 NAME = "lw_v0"
+"""The default assembly: LW-v0."""
+ASSEMBLIES = {"lw_v0": "o6", "lw_v0_o30": "o30"}
+"""The assemblies the station can be built from, and the hand (``hands/<hand>/``) on their arms.
+Each places the same four parts (:data:`PARTS`) in a scene ``<assembly>.xml``."""
 PARTS = ("left", "right", "top_camera", "support")
 CONVERTER = "mujoco-usd-converter"
 
 
-def root() -> Path:
-    """The installed ``assemblies/lw_v0/`` folder."""
-    return Path(str(importlib.resources.files("linker_lw_v0") / "assemblies" / NAME))
+def _check(assembly: str) -> str:
+    if assembly not in ASSEMBLIES:
+        raise ValueError(f"unknown assembly {assembly!r}; one of {tuple(ASSEMBLIES)}")
+    return assembly
 
 
-def path(name: str) -> Path:
-    """Path of one of LW-v0's files, e.g. ``path("lw_v0.xml")`` or ``path("left.xml")``."""
-    file = root() / name
+def root(assembly: str = NAME) -> Path:
+    """The installed ``assemblies/<assembly>/`` folder (``assemblies/lw_v0/`` by default)."""
+    return Path(str(importlib.resources.files("linker_lw_v0") / "assemblies" / _check(assembly)))
+
+
+def path(name: str, assembly: str = NAME) -> Path:
+    """Path of one of the assembly's files, e.g. ``path("lw_v0.xml")`` or ``path("left.xml")``."""
+    file = root(assembly) / name
     if not file.is_file():
-        raise FileNotFoundError(f"LW-v0 has no file {name!r} (looked in {root()})")
+        label = "LW-v0" if assembly == NAME else assembly
+        raise FileNotFoundError(f"{label} has no file {name!r} (looked in {root(assembly)})")
     return file
 
 
 @cache
-def part_file(part: str) -> Path:
-    """The MJCF of one of :data:`PARTS`, as ``lw_v0.xml`` loads it (``<model file=...>``):
-    the arm units and the top camera are next to the scene, the support is a part of its own."""
-    for model in scene().find("asset").iter("model"):
+def part_file(part: str, assembly: str = NAME) -> Path:
+    """The MJCF of one of :data:`PARTS`, as the scene ``<assembly>.xml`` loads it (``<model
+    file=...>``): the arm units and the top camera are next to the scene, the support is a part
+    of its own."""
+    for model in scene(assembly).find("asset").iter("model"):
         if model.get("name") == part:
-            return (root() / model.get("file")).resolve()
-    raise ValueError(f"lw_v0.xml loads no part {part!r}; one of {PARTS}")
+            return (root(assembly) / model.get("file")).resolve()
+    raise ValueError(f"{assembly}.xml loads no part {part!r}; one of {PARTS}")
 
 
 def cache_dir() -> Path:
@@ -90,18 +110,36 @@ def _key() -> str:
 
 
 @cache
-def usd(part: str) -> Path:
-    """The part's USD file, converted from its MJCF on first use."""
+def usd(part: str, assembly: str = NAME) -> Path:
+    """The part's USD file, converted from its MJCF on first use. LW-v0's parts are in the
+    key's folder, another assembly's in a folder of its own below it."""
     if part not in PARTS:
         raise ValueError(f"unknown part {part!r}; one of {PARTS}")
-    target = cache_dir() / _key() / f"{part}.usd"
+    folder = cache_dir() / _key()
+    if _check(assembly) != NAME:
+        folder = folder / assembly
+    target = folder / f"{part}.usd"
     if not target.is_file():
-        convert(part_file(part), target)
+        convert(part_file(part, assembly), target, label="LW-v0" if assembly == NAME else assembly)
     return target
 
 
-def convert(mjcf: Path, target: Path) -> None:
-    """Convert one part's MJCF to ``target`` and add the two Newton settings."""
+def open_stage(file: Path):
+    """Open a USD file (``pxr.Usd.Stage``) with the converter's schemas registered first. USD
+    builds its schema registry once, when the first stage opens; a conversion after a stage
+    opened without them fails (``ApplyAPI``: no schema ``MjcImageableAPI``)."""
+    try:
+        import mujoco_usd_converter  # noqa: F401  (registers its schemas)
+    except ImportError:
+        pass
+    from pxr import Usd
+
+    return Usd.Stage.Open(str(file))
+
+
+def convert(mjcf: Path, target: Path, label: str = "LW-v0") -> None:
+    """Convert one part's MJCF to ``target`` and add the two Newton settings (``label`` names
+    the assembly in the USD's documentation)."""
     try:
         import mujoco_usd_converter
         from pxr import Sdf, Usd, UsdPhysics
@@ -127,7 +165,7 @@ def convert(mjcf: Path, target: Path) -> None:
                     Sdf.ValueTypeNames.Int,
                     variability=Sdf.VariabilityUniform,
                 ).Set(-1)
-        layer.documentation = f"LW-v0 {mjcf.stem}, converted from {mjcf.name} by linker_sim_isaac.assets"
+        layer.documentation = f"{label} {mjcf.stem}, converted from {mjcf.name} by linker_sim_isaac.assets"
         out = Path(tmp) / f"{mjcf.stem}.usd"
         layer.Export(str(out))
         textures = Path(converted.path).parent / "Textures"  # the palette PNG, next to the USD
@@ -140,33 +178,34 @@ def convert(mjcf: Path, target: Path) -> None:
 
 
 @cache
-def scene() -> ET.Element:
-    return ET.parse(path("lw_v0.xml")).getroot()
+def scene(assembly: str = NAME) -> ET.Element:
+    """The assembly's scene file ``<assembly>.xml``, parsed."""
+    return ET.parse(path(f"{assembly}.xml", assembly)).getroot()
 
 
 @cache
-def part_pose(part: str) -> dict:
+def part_pose(part: str, assembly: str = NAME) -> dict:
     """The part's pose in the station frame: ``pos`` (x, y, z) [m] and ``rot`` (x, y, z, w)."""
-    for frame in scene().find("worldbody").iter("frame"):
+    for frame in scene(assembly).find("worldbody").iter("frame"):
         attach = frame.find("attach")
         if attach is not None and attach.get("model") == part:
             pos = tuple(float(v) for v in frame.get("pos", "0 0 0").split())
             w, x, y, z = (float(v) for v in frame.get("quat", "1 0 0 0").split())
             return {"pos": pos, "rot": (x, y, z, w)}
-    raise ValueError(f"lw_v0.xml attaches no part {part!r}")
+    raise ValueError(f"{assembly}.xml attaches no part {part!r}")
 
 
 @cache
-def _model():
+def _model(assembly: str = NAME):
     import mujoco
 
-    return mujoco.MjModel.from_xml_path(str(path("lw_v0.xml")))
+    return mujoco.MjModel.from_xml_path(str(path(f"{assembly}.xml", assembly)))
 
 
 @cache
-def home(side: str) -> dict[str, float]:
+def home(side: str, assembly: str = NAME) -> dict[str, float]:
     """The ``home`` keyframe of one arm unit: joint name (without the part prefix) -> angle."""
-    model = _model()
+    model = _model(assembly)
     qpos = model.key("home").qpos
     prefix = f"{side}/"
     return {
@@ -177,10 +216,23 @@ def home(side: str) -> dict[str, float]:
 
 
 @cache
-def camera(part: str, body: str) -> dict:
+def joint_limits(side: str, assembly: str = NAME) -> dict[str, tuple[float, float]]:
+    """The position limits of one arm unit's joints: joint name (without the part prefix) ->
+    (lower, upper) [rad]."""
+    model = _model(assembly)
+    prefix = f"{side}/"
+    return {
+        model.joint(j).name.removeprefix(prefix): tuple(float(v) for v in model.jnt_range[j])
+        for j in range(model.njnt)
+        if model.joint(j).name.startswith(prefix)
+    }
+
+
+@cache
+def camera(part: str, body: str, assembly: str = NAME) -> dict:
     """The ``<camera>`` on a body of a part: ``resolution`` (width, height) [px] and the
     pinhole ``fx, fy, cx, cy`` [px] (OpenCV convention)."""
-    for element in ET.parse(part_file(part)).getroot().iter("body"):
+    for element in ET.parse(part_file(part, assembly)).getroot().iter("body"):
         if element.get("name") == body and element.find("camera") is not None:
             cam = element.find("camera")
             width, height = (int(v) for v in cam.get("resolution").split())
@@ -188,7 +240,7 @@ def camera(part: str, body: str) -> dict:
             if any(float(v) for v in cam.get("principalpixel", "0 0").split()):
                 raise ValueError(f"{part}/{body}: principal point off the image centre")
             return {"resolution": (width, height), "fx": fx, "fy": fy, "cx": width / 2, "cy": height / 2}
-    raise ValueError(f"{part_file(part).name} has no camera on body {body!r}")
+    raise ValueError(f"{part_file(part, assembly).name} has no camera on body {body!r}")
 
 
 # ------------------------------------------------------------------ controller data
@@ -209,36 +261,46 @@ def _data(name: str) -> dict:
     return data
 
 
-def _unit_joints(side: str, part: str, names: list[str], side_letter: str) -> tuple[str, ...]:
+def _unit_joints(side: str, part: str, names: list[str], side_letter: str, assembly: str = NAME) -> tuple[str, ...]:
     """The joint names of a file ("{S}" templates) as they are in the arm unit ``side``,
     each checked to be one of the unit's joints."""
     joints = tuple(f"{part}_{name.replace('{S}', side_letter)}" for name in names)
-    model = _model()
+    model = _model(assembly)
     unit = {model.joint(j).name.removeprefix(f"{side}/") for j in range(model.njnt)}
     if missing := [j for j in joints if j not in unit]:
-        raise ValueError(f"LW-v0's {side} unit has no joints {missing}")
+        label = "LW-v0" if assembly == NAME else assembly
+        raise ValueError(f"{label}'s {side} unit has no joints {missing}")
     return joints
 
 
 @cache
-def motor(side: str) -> dict:
-    """The O6 motor of one hand, from ``hands/o6/motor.yaml``.
+def motor(side: str, assembly: str = NAME) -> dict:
+    """The motor of one hand, from ``hands/<hand>/motor.yaml`` (:data:`ASSEMBLIES`; the O6's
+    for LW-v0).
 
-    ``shafts``: the six driven joints' names in the arm unit ``side``, the order of every
-    list; ``motor_stiffness`` [N·m/rad] and ``speed_limit`` [rad/s]; per shaft
+    ``shafts``: the driven joints' names in the arm unit ``side`` (the O6's six, the O30's 20),
+    the order of every list; ``motor_stiffness`` [N·m/rad]; ``speed_limit`` [rad/s], one value
+    for every shaft (a float, as the O6's file gives it) or one per shaft (a tuple); per shaft
     ``advancing_cap`` [N·m], ``output_damping`` and ``viscosity`` [N·m·s/rad]; and
-    ``passive_damping`` [N·m·s/rad], the passive damping the shaft sees, derived from LW-v0's
-    files (it is not stored): the joint's damping, plus the part of the drive's ``kv`` that is
-    not the motor's ``output_damping``, plus each coupled joint's damping times its coupling
-    ratio squared.
+    ``passive_damping`` [N·m·s/rad], the passive damping the shaft sees, derived from the
+    assembly's files (it is not stored): the joint's damping, plus the part of the drive's
+    ``kv`` that is not the motor's ``output_damping``, plus each coupled joint's damping times
+    its coupling ratio squared.
     """
     import mujoco
 
-    data = _data("hands/o6/motor.yaml")
+    name = f"hands/{ASSEMBLIES[_check(assembly)]}/motor.yaml"
+    data = _data(name)
     if data["model"] != MOTOR_MODEL:
-        raise ValueError(f"motor.yaml: model {data['model']!r}, linker-sim-isaac implements {MOTOR_MODEL!r}")
-    shafts = _unit_joints(side, "hand", data["shafts"], side[0])
-    model = _model()
+        raise ValueError(f"{name}: model {data['model']!r}, linker-sim-isaac implements {MOTOR_MODEL!r}")
+    shafts = _unit_joints(side, "hand", data["shafts"], side[0], assembly)
+    per_shaft = ["advancing_cap", "output_damping", "viscosity"]
+    if isinstance(data["speed_limit"], list):
+        per_shaft.append("speed_limit")
+    for key in per_shaft:
+        if len(data[key]) != len(shafts):
+            raise ValueError(f"{name}: {len(data[key])} values of {key} for {len(shafts)} shafts")
+    model = _model(assembly)
     passive = []
     for i, shaft in enumerate(shafts):
         joint = model.joint(f"{side}/{shaft}").id
@@ -252,14 +314,14 @@ def motor(side: str) -> dict:
                     raise ValueError(f"{shaft}: coupling not linear ({coefficients})")
                 damping += model.dof_damping[model.jnt_dofadr[model.eq_obj1id[e]]] * coefficients[1] ** 2
         passive.append(float(damping))
-    constants = {"motor_stiffness": float(data["motor_stiffness"]), "speed_limit": float(data["speed_limit"])}
-    for key in ("advancing_cap", "output_damping", "viscosity"):
-        constants[key] = tuple(float(v) for v in data[key])
+    constants = {"motor_stiffness": float(data["motor_stiffness"])}
+    for key in ("speed_limit", "advancing_cap", "output_damping", "viscosity"):
+        constants[key] = tuple(float(v) for v in data[key]) if key in per_shaft else float(data[key])
     return {"shafts": shafts, **constants, "passive_damping": tuple(passive)}
 
 
 @cache
-def controller(side: str) -> dict:
+def controller(side: str, assembly: str = NAME) -> dict:
     """The AR5_08 arm controller's limits, from ``arms/ar5_08/controller.yaml`` (the xCore
     SDK's motion profile; the same for both arms).
 
@@ -268,9 +330,9 @@ def controller(side: str) -> dict:
     joint; ``wrist_region``: the convex octagon (J6, J7) must stay in, vertices in order [rad].
     """
     data = _data("arms/ar5_08/controller.yaml")
-    joints = _unit_joints(side, "arm", data["joints"], side[0].upper())
+    joints = _unit_joints(side, "arm", data["joints"], side[0].upper(), assembly)
     region = data["wrist_region"]
-    if _unit_joints(side, "arm", region["joints"], side[0].upper()) != joints[5:7]:
+    if _unit_joints(side, "arm", region["joints"], side[0].upper(), assembly) != joints[5:7]:
         raise ValueError("controller.yaml: the wrist region is not on J6 and J7")
     limits = {k: tuple(float(v) for v in data[k]) for k in ("max_velocity", "max_acceleration", "max_jerk")}
     vertices = tuple((math.radians(j6), math.radians(j7)) for j6, j7 in region["vertices_deg"])

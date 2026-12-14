@@ -439,6 +439,12 @@ Physics steps per decision (8).
 The solver settings (names as in MJCF `<option>`): `integrator`, `solver`, `iterations`,
 `ls_iterations`, `cone`, `impratio`, `multiccd`.
 
+### `settings(assembly="lw_v0")`
+
+The time step [s] (`timestep`), solver settings (`solver`, as `SOLVER`) and capacity
+(`capacity`) in an assembly's scene file. The constants above are LW-v0's; another assembly
+is built only if its settings are the same.
+
 ### `simulation_cfg(device="cuda:0")`
 
 Isaac Lab's `SimulationCfg` with these settings: MuJoCo-Warp solves the dynamics,
@@ -590,16 +596,22 @@ with linker-sim-isaac.
 
 ### `NAME`
 
-`"lw_v0"`.
+`"lw_v0"`, the default assembly.
 
-### `root()`
+### `ASSEMBLIES`
 
-The installed `assemblies/lw_v0/` folder.
+The assemblies the station can be built from → the hand on their arms (its folder under
+`hands/`): `{"lw_v0": "o6", "lw_v0_o30": "o30"}`. `lw_v0_o30` needs a `linker-lw-v0` that
+contains it.
 
-### `path(name)`
+### `root(assembly="lw_v0")`
 
-The path of one of LW-v0's files, e.g. `path("lw_v0.xml")`; raises `FileNotFoundError` if
-it has no such file.
+The installed `assemblies/<assembly>/` folder.
+
+### `path(name, assembly="lw_v0")`
+
+The path of one of the assembly's files, e.g. `path("lw_v0.xml")`; raises
+`FileNotFoundError` if it has no such file.
 
 ## Command line
 
