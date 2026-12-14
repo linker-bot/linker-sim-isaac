@@ -173,3 +173,62 @@ def test_arm_controller_limits(side):
     assert limits["max_acceleration"] == (10.0,) * 7 and limits["max_jerk"] == (40.0,) * 7
     corners = ((-23, 90), (23, 90), (60, 49), (60, -49), (23, -90), (-23, -90), (-60, -49), (-60, 49))
     assert limits["wrist_region"] == tuple((math.radians(a), math.radians(b)) for a, b in corners)
+
+
+@pytest.mark.parametrize("assembly", ["lw_v0", "lw_v0_o30"])
+def test_the_motor_model_and_its_shaft_inertia(assembly):
+    """motor.yaml names the model linker_sim_isaac.hand runs; a geared-shaft-v2 motor has a
+    shaft inertia (one value or one per shaft)."""
+    if not assets.root(assembly).is_dir():
+        pytest.skip(f"the installed linker-lw-v0 has no {assembly}")
+    motor = assets.motor("left", assembly)
+    assert motor["model"] in assets.MOTOR_MODELS
+    if motor["model"] == "geared-shaft-v2":
+        inertia = motor["shaft_inertia"]
+        assert all(v >= 0 for v in (inertia if isinstance(inertia, tuple) else (inertia,)))
+        if assembly == "lw_v0":
+            assert inertia == (0.15, 0.09, 0.15, 0.15, 0.15, 0.15)
+
+
+def motor_file(monkeypatch, **changes):
+    """LW-v0's hand motor read from a motor.yaml with ``changes`` (None removes a key)."""
+    data = dict(assets._data("hands/o6/motor.yaml"))
+    for key, value in changes.items():
+        if value is None:
+            data.pop(key, None)
+        else:
+            data[key] = value
+    real = assets._data
+    monkeypatch.setattr(assets, "_data", lambda name: data if name == "hands/o6/motor.yaml" else real(name))
+    assets.motor.cache_clear()
+    try:
+        return assets.motor("left")
+    finally:
+        assets.motor.cache_clear()
+
+
+def test_a_v1_motor_file_still_loads(monkeypatch):
+    """Robot files from before geared-shaft-v2 run on v1: no shaft inertia, one speed limit."""
+    motor = motor_file(monkeypatch, model="geared-shaft-v1", shaft_inertia=None)
+    assert motor["model"] == "geared-shaft-v1" and "shaft_inertia" not in motor and motor["speed_limit"] == 1.0
+
+
+def test_v2_constants_one_or_one_per_shaft(monkeypatch):
+    motor = motor_file(monkeypatch, model="geared-shaft-v2", speed_limit=[1.0, 0.5, 1.0, 1.0, 1.0, 2.0], shaft_inertia=None)
+    assert motor["speed_limit"] == (1.0, 0.5, 1.0, 1.0, 1.0, 2.0) and motor["shaft_inertia"] == 0.0
+    assert motor_file(monkeypatch, model="geared-shaft-v2", shaft_inertia=0.1)["shaft_inertia"] == 0.1
+
+
+@pytest.mark.parametrize(
+    "changes, match",
+    [
+        ({"model": "geared-shaft-v3"}, "implements"),
+        ({"shaft_inertia": [0.1, 0.1]}, "2 values of shaft_inertia for 6 shafts"),
+        ({"shaft_inertia": -0.1}, "shaft_inertia negative"),
+        ({"viscosity": [20.0, 20.0, -4.2, 4.2, 4.2, 4.2]}, "viscosity negative"),
+        ({"speed_limit": -1.0}, "speed_limit negative"),
+    ],
+)
+def test_motor_constants_outside_the_domain_are_refused(monkeypatch, changes, match):
+    with pytest.raises(ValueError, match=match):
+        motor_file(monkeypatch, **changes)

@@ -245,8 +245,8 @@ def camera(part: str, body: str, assembly: str = NAME) -> dict:
 
 # ------------------------------------------------------------------ controller data
 
-MOTOR_MODEL = "geared-shaft-v1"
-"""The hand motor model ``linker_sim_isaac.hand`` implements (``motor.yaml``'s ``model``)."""
+MOTOR_MODELS = ("geared-shaft-v1", "geared-shaft-v2")
+"""The hand motor models ``linker_sim_isaac.hand`` implements (``motor.yaml``'s ``model``)."""
 
 
 @cache
@@ -285,26 +285,36 @@ def motor(side: str, assembly: str = NAME) -> dict:
     ``passive_damping`` [N·m·s/rad], the passive damping the shaft sees, derived from the
     assembly's files (it is not stored): the joint's damping, plus the part of the drive's
     ``kv`` that is not the motor's ``output_damping``, plus each coupled joint's damping times
-    its coupling ratio squared.
+    its coupling ratio squared. ``model``: ``motor.yaml``'s model (:data:`MOTOR_MODELS`),
+    which ``linker_sim_isaac.hand`` runs. A ``geared-shaft-v2`` motor also has
+    ``shaft_inertia`` [kg·m²] (a float or a tuple; 0, also when the file has none: no spin-up
+    limit).
+
+    The constants are checked against the model's domains (linker-sim-assets, "Hand motor"):
+    every drive's ``Kp > 0`` and force limit above the torque guard's 1 N·m margin; the
+    motor's constants, ``viscosity + passive_damping`` and ``shaft_inertia`` not negative.
     """
     import mujoco
 
     name = f"hands/{ASSEMBLIES[_check(assembly)]}/motor.yaml"
     data = _data(name)
-    if data["model"] != MOTOR_MODEL:
-        raise ValueError(f"{name}: model {data['model']!r}, linker-sim-isaac implements {MOTOR_MODEL!r}")
+    if data["model"] not in MOTOR_MODELS:
+        raise ValueError(f"{name}: model {data['model']!r}, linker-sim-isaac implements {MOTOR_MODELS}")
+    v2 = data["model"] == "geared-shaft-v2"
     shafts = _unit_joints(side, "hand", data["shafts"], side[0], assembly)
-    per_shaft = ["advancing_cap", "output_damping", "viscosity"]
-    if isinstance(data["speed_limit"], list):
-        per_shaft.append("speed_limit")
+    keys = ["speed_limit", "advancing_cap", "output_damping", "viscosity"] + (["shaft_inertia"] if v2 else [])
+    data = {"shaft_inertia": 0.0, **data}
+    per_shaft = [key for key in keys if isinstance(data[key], list)]
     for key in per_shaft:
         if len(data[key]) != len(shafts):
             raise ValueError(f"{name}: {len(data[key])} values of {key} for {len(shafts)} shafts")
     model = _model(assembly)
-    passive = []
+    passive, bad = [], []
     for i, shaft in enumerate(shafts):
         joint = model.joint(f"{side}/{shaft}").id
         (drive,) = [u for u in range(model.nu) if model.actuator_trnid[u, 0] == joint]
+        if not model.actuator_gainprm[drive][0] > 0 or not model.jnt_actfrcrange[joint][1] > 1:
+            bad.append(f"{shaft}: Kp {model.actuator_gainprm[drive][0]}, force limit {model.jnt_actfrcrange[joint][1]}")
         damping = model.dof_damping[model.jnt_dofadr[joint]] - model.actuator_biasprm[drive][2]
         damping -= data["output_damping"][i]
         for e in range(model.neq):
@@ -315,9 +325,18 @@ def motor(side: str, assembly: str = NAME) -> dict:
                 damping += model.dof_damping[model.jnt_dofadr[model.eq_obj1id[e]]] * coefficients[1] ** 2
         passive.append(float(damping))
     constants = {"motor_stiffness": float(data["motor_stiffness"])}
-    for key in ("speed_limit", "advancing_cap", "output_damping", "viscosity"):
+    for key in keys:
         constants[key] = tuple(float(v) for v in data[key]) if key in per_shaft else float(data[key])
-    return {"shafts": shafts, **constants, "passive_damping": tuple(passive)}
+    for key, value in constants.items():
+        if min(value if isinstance(value, tuple) else (value,)) < 0:
+            bad.append(f"{key} negative")
+    viscosity = constants["viscosity"]
+    for i, p in enumerate(passive):
+        if (viscosity[i] if isinstance(viscosity, tuple) else viscosity) + p < 0:
+            bad.append(f"{shafts[i]}: viscosity + passive damping negative")
+    if bad:
+        raise ValueError(f"{name}: constants outside the model's domain: {bad}")
+    return {"model": data["model"], "shafts": shafts, **constants, "passive_damping": tuple(passive)}
 
 
 @cache
