@@ -23,8 +23,8 @@ HERE = pathlib.Path(__file__).parent
 
 def test_o30_station_closes_opens_and_moves():
     """Measured (RTX 4090, 2 environments): no contacts at home, while closing, open or with
-    the arms moving; both hands within 0.01 rad of "close" after 0.52 s (final error 6e-8 rad)
-    and of "open" after 0.52 s; every hand drive at least 5.2 N·m below its force limit; the
+    the arms moving; both hands within 0.01 rad of "close" after 0.48 s (final error 1e-13 rad)
+    and of "open" after 0.48 s; every hand drive at least 4.4 N·m below its force limit; the
     arms' J1..J4 within 1e-3 rad of a 0.1 rad goal after 0.45 s, the palms moved 9.5 cm."""
     out = subprocess.run(
         [sys.executable, str(HERE / "o30_check.py"), "2"], capture_output=True, text=True, check=True, timeout=1200
