@@ -270,6 +270,8 @@ def test_presets_are_in_shaft_order_and_open_is_home():
         home, limits = assets.home(side, A), assets.joint_limits(side, A)
         shafts = assets.motor(side, A)["shafts"]
         assert presets["open"] == tuple(home[s] for s in shafts)
+        for s, angle in zip(shafts, presets["open"]):
+            assert limits[s][0] <= angle <= limits[s][1]
         for s, angle in zip(shafts, presets["close"]):
             assert limits[s][0] <= angle <= limits[s][1]
             if s.endswith("_mcp_roll"):
