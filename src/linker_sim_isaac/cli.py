@@ -55,7 +55,7 @@ def play(selftest: bool = False, out: str | None = None) -> int:
     return 0 if report["passed"] else 1
 
 
-def gallery(command: str, name: str | None) -> int:
+def gallery(command: str, name: str | None, hand: str | None = None) -> int:
     """Pretrained policies and scripted controllers on LW-v0 and linker-sim-assets assemblies:
     list the entries, show one, or open one in the viewer."""
     from linker_sim_isaac import gallery as g
@@ -68,7 +68,7 @@ def gallery(command: str, name: str | None) -> int:
     elif command == "info":
         print(g.info(name))
     else:
-        g.run(name)
+        g.run(name, **({"hand": hand} if hand else {}))
     return 0
 
 
@@ -85,14 +85,16 @@ def main(argv: list[str] | None = None) -> int:
     gallery_commands.add_parser("info", help="an entry's description and license").add_argument(
         "entry"
     )
-    gallery_commands.add_parser("run", help="open an entry in the viewer").add_argument("entry")
+    run_parser = gallery_commands.add_parser("run", help="open an entry in the viewer")
+    run_parser.add_argument("entry")
+    run_parser.add_argument("--hand", help="the hand, for an entry that offers a choice (see its info)")
     args = parser.parse_args(argv)
     if args.command == "doctor":
         return doctor()
     if args.command == "play":
         return play(args.selftest, args.out)
     if args.command == "gallery":
-        return gallery(args.gallery_command, getattr(args, "entry", None))
+        return gallery(args.gallery_command, getattr(args, "entry", None), getattr(args, "hand", None))
     return 2
 
 

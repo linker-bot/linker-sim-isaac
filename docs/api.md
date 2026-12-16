@@ -628,7 +628,9 @@ The policy gallery: pretrained policies and scripted controllers that run on LW-
 linker-sim-assets assemblies. An entry is a folder
 `policy-gallery/<entry>/` of this repository with a `manifest.yaml` (name, version, title, description,
 license, the linker-sim-isaac versions it runs on as `linker_sim_isaac`, and its `artifacts`: file name
-→ `url` and `sha256`) and a `play.py` whose `run(artifacts)` opens the entry's scene.
+→ `url` and `sha256`; optionally `options`: name → `choices` and `default`, e.g. the hand, with an
+artifact for one choice only marked `hand: o30` beside its URL) and a `play.py` whose
+`run(artifacts, **options)` opens the entry's scene.
 An editable install reads the entries from the clone's `policy-gallery/`; a wheel carries
 them inside the package. The weights and data are downloads ([the files](gallery.md#the-files)).
 
@@ -650,18 +652,25 @@ runs on, its files' URLs.
 
 Whether this linker-sim-isaac's version is in the manifest's range.
 
-### `run(name)`
+### `run(name, **options)`
 
-Opens the entry: checks the version range, fetches its artifacts, calls its `play.run`.
-Returns when the window is closed.
+Opens the entry: checks the version range and the options (e.g. `hand="o30"`; the others their
+default), fetches the artifacts they need, calls its `play.run` with them. Returns when the
+window is closed.
+
+### `options(name, **options)`
+
+The entry's options, name → value: each given value checked against its choices
+(`GalleryError` for a value or an option the entry does not have), the others their default.
 
 ### `load(name)`
 
 The entry's `play.py`, loaded as a new module on each call.
 
-### `fetch(name)`
+### `fetch(name, **options)`
 
-The entry's artifacts in the user cache, name → path: downloaded if missing, each checked
+The entry's artifacts for the chosen options in the user cache, name → path (an artifact for
+another choice is skipped): downloaded if missing, each checked
 against its sha256 before it is moved into the cache (a mismatch raises `GalleryError` and
 keeps no file).
 
@@ -707,4 +716,4 @@ The path of one of the assembly's files, e.g. `path("lw_v0.xml")`; raises
 | `linker-sim-isaac play [--selftest [--out DIR]]` | The playground: drive LW-v0 by hand; `--selftest` runs a scripted session and reports |
 | `linker-sim-isaac gallery list` | The gallery's entries |
 | `linker-sim-isaac gallery info ENTRY` | An entry's description and licences |
-| `linker-sim-isaac gallery run ENTRY` | Open an entry in the viewer |
+| `linker-sim-isaac gallery run ENTRY [--hand HAND]` | Open an entry in the viewer; `--hand` for an entry with a hand option (`ycb-grasp`: `o6`, `o30`) |

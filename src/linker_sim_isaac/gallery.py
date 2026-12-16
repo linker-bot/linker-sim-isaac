@@ -5,11 +5,14 @@ An entry is a folder in ``policy-gallery/`` of the repository:
 
     manifest.yaml   name, version, title, description, license, the linker-sim-isaac versions it
                     runs on (``linker_sim_isaac``, a version specifier) and its ``artifacts`` (file
-                    name -> url and sha256)
-    play.py         run(artifacts): opens the entry's scene in the viewer
+                    name -> url and sha256); optionally ``options`` (name -> ``choices`` and
+                    ``default``), e.g. the hand an entry runs with, and an artifact may be for
+                    one choice only (``hand: o30`` beside its url)
+    play.py         run(artifacts, **options): opens the entry's scene in the viewer
 
-``run`` checks the version range, downloads the artifacts into the user cache (checked
-against their sha256), then calls the entry's ``play.run`` with the artifact paths. Each
+``run`` checks the version range and the options, downloads the artifacts the chosen options
+need into the user cache (checked against their sha256), then calls the entry's ``play.run``
+with the artifact paths and the options. Each
 entry owns its scene, observation, action and episode code; the runner interprets nothing
 else. An entry is for trying a policy or controller interactively; measuring it belongs to the
 repository it was developed in.
@@ -40,6 +43,7 @@ __all__ = [
     "run",
     "load",
     "fetch",
+    "options",
     "artifact_path",
     "GalleryError",
 ]
@@ -61,6 +65,8 @@ FIELDS = (
     "linker_sim_isaac",
     "artifacts",
 )
+OPTIONAL = ("options",)
+"""Fields an entry may have: ``options``, name -> ``{"choices": [...], "default": ...}``."""
 
 
 class GalleryError(RuntimeError):
@@ -87,11 +93,18 @@ def manifest(name: str) -> dict:
         raise GalleryError(f"{file}: missing {', '.join(missing)}")
     if data["name"] != name:
         raise GalleryError(f"{file}: name {data['name']!r} is not the folder name {name!r}")
+    options = data.get("options") or {}
+    for option, spec in options.items():
+        if not (isinstance(spec, dict) and spec.get("choices") and spec.get("default") in spec["choices"]):
+            raise GalleryError(f"{file}: option {option!r} needs choices and a default among them")
     for artifact, spec in data["artifacts"].items():
         if not (
             isinstance(spec, dict) and spec.get("url") and len(str(spec.get("sha256", ""))) == 64
         ):
             raise GalleryError(f"{file}: artifact {artifact!r} needs a url and a sha256")
+        for option, value in spec.items():
+            if option not in ("url", "sha256") and value not in options.get(option, {}).get("choices", ()):
+                raise GalleryError(f"{file}: artifact {artifact!r}: {option} {value!r} is not an option's choice")
     try:
         SpecifierSet(data["linker_sim_isaac"])
     except InvalidSpecifier as error:
@@ -120,8 +133,15 @@ def info(name: str) -> str:
         f"Runs on linker-sim-isaac {data['linker_sim_isaac']} (this is {__version__}"
         + ("" if supported(data) else ", NOT supported")
         + ")",
+        *(
+            f"Option {k}: {', '.join(map(str, v['choices']))} (default {v['default']})"
+            for k, v in (data.get("options") or {}).items()
+        ),
         "Artifacts:",
-        *(f"  {k}: {v['url']}" for k, v in data["artifacts"].items()),
+        *(
+            f"  {k}: {v['url']}" + "".join(f" ({o} {c})" for o, c in v.items() if o not in ("url", "sha256"))
+            for k, v in data["artifacts"].items()
+        ),
     ]
     return "\n".join(lines)
 
@@ -134,12 +154,33 @@ def artifact_path(name: str, artifact: str) -> Path:
     return cache_dir() / name / artifact
 
 
-def fetch(name: str) -> dict[str, Path]:
-    """The entry's artifacts in the user cache, downloaded if missing, checked against their
-    sha256."""
+def options(name: str, **chosen) -> dict:
+    """The entry's options: each chosen value checked against its choices, the others their
+    default. ``GalleryError`` for an option the entry does not have."""
     data = manifest(name)
+    available = data.get("options") or {}
+    result = {k: v["default"] for k, v in available.items()}
+    for option, value in chosen.items():
+        if value is None:
+            continue
+        if option not in available:
+            raise GalleryError(f"{name} has no option {option!r}")
+        if value not in available[option]["choices"]:
+            raise GalleryError(f"{name}: {option} must be one of {available[option]['choices']}, not {value!r}")
+        result[option] = value
+    return result
+
+
+def fetch(name: str, **chosen) -> dict[str, Path]:
+    """The entry's artifacts in the user cache, downloaded if missing, checked against their
+    sha256: those for the chosen options (:func:`options`; an artifact for another choice is
+    skipped)."""
+    data = manifest(name)
+    selected = options(name, **chosen)
     paths = {}
     for artifact, spec in data["artifacts"].items():
+        if any(selected.get(o) != v for o, v in spec.items() if o not in ("url", "sha256")):
+            continue
         path = artifact_path(name, artifact)
         if not (path.is_file() and assets.sha256(path) == spec["sha256"]):
             _download(spec["url"], path, spec["sha256"])
@@ -171,12 +212,14 @@ def _download(url: str, destination: Path, expected_sha256: str) -> None:
             partial.unlink(missing_ok=True)
 
 
-def run(name: str) -> None:
-    """Open an entry's scene (see the module docstring); returns when its window is closed."""
+def run(name: str, **chosen) -> None:
+    """Open an entry's scene (see the module docstring) with its options (e.g. ``hand="o30"``;
+    the others their default); returns when its window is closed."""
     data = manifest(name)
     if not supported(data):
         raise GalleryError(f"{name} runs on linker-sim-isaac {data['linker_sim_isaac']}, this is {__version__}")
-    load(name).run(fetch(name))
+    selected = options(name, **chosen)
+    load(name).run(fetch(name, **selected), **selected)
 
 
 def load(name: str):
