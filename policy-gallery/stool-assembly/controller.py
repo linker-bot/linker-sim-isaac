@@ -10,7 +10,9 @@ branches.py``, ``probe.py``; ``src/kinematics.py``, ``src/policy.py``;
 linker-sim-isaac 2.0.0 (R2, R3, R6, below), cut down to what the fixed ``default`` layout at
 2.5x reaches. The functions keep the research names and order of operations, so each can
 be read against its source; the parity test replays a recorded run of the research code
-through them.
+through them. One change since 2.0: the near feet (``foot_2``, ``foot_3``) are grasped with
+the palm turned further (``NEAR_FOOT_GRASP``), so in Feet and the whole stool the commands
+are the research code's only up to the first near foot's pickup.
 
 It talks to the simulator only through ``sim`` (see :class:`Sim`); ``play.py`` implements
 it on the live scene, the tests on a recording. Importing this module imports nothing from
@@ -123,6 +125,17 @@ LEG_GRASP = Grasp(
     approach="normal",
 )  # fmt: skip
 FOOT_GRASP = Grasp("top-16-gentle", -35, 46, 25, -18, 6, 70, "thumb-first", approach="gentle")
+NEAR_FEET = ("foot_2", "foot_3")
+"""The feet whose slots (0 and 2) are nearer the arm bases (x 0.32 m, against 0.46 m for
+``foot_0`` and ``foot_1``): they get their own grasp and the fine insert's filtered branch."""
+NEAR_FOOT_GRASP = replace(FOOT_GRASP, az=-55)
+"""The near feet's grasp (left arm; ``cap_grasp`` mirrors it for the right): ``FOOT_GRASP``
+with the palm turned to azimuth -55 deg. linker-sim-isaac 2.1.0 grasped them at azimuth -35
+deg with roll 12 deg, and during their insert the arm's wrist came within 0.004 rad of its
+(J6, J7) octagon (measured on MuJoCo with both hand motors): when the foot pivoted in the hand
+on touching the leg's rim, the tilt correction had no IK solution (``insert-ik``). At -55 deg,
+with ``FOOT_GRASP``'s roll 25 deg, it keeps 0.35-0.66 rad, as ``foot_0`` and ``foot_1`` do
+(0.4-0.5 rad). This is a change after the 2.0.0 retunes; see the module docstring."""
 
 
 class Sim(Protocol):
@@ -867,12 +880,17 @@ def cap_grasp(grasp, side):
     return replace(grasp, az=-grasp.az, y=-grasp.y, roll=roll)
 
 
-def pickup_path(arm, p, grasp, home):
-    """Top grasp of a foot: above, approach, pregrasp, grasp, lift (``foot.pickup_path``)."""
+def grasp_pose(p, grasp):
+    """The palm point and frame of a foot's top grasp with the foot upright at ``p``."""
     frame = orientation(np.deg2rad(grasp.az))
     frame = Rotation.from_rotvec(np.deg2rad(grasp.roll) * frame[:, 1]).as_matrix() @ frame
     point = p + np.array([0, 0, grasp.height * 0.001])
-    grab = point - frame @ (np.array([grasp.x, grasp.y, grasp.z]) * 0.001)
+    return point - frame @ (np.array([grasp.x, grasp.y, grasp.z]) * 0.001), frame
+
+
+def pickup_path(arm, p, grasp, home):
+    """Top grasp of a foot: above, approach, pregrasp, grasp, lift (``foot.pickup_path``)."""
+    grab, frame = grasp_pose(p, grasp)
     positions = (
         grab + 0.095 * Z + 0.13 * Z,
         grab + 0.095 * Z,
@@ -979,7 +997,7 @@ def servo(sim, env, arm, grasp, expected, *, part, leg_name, side):
         dz = np.clip(0.7 * (target_height - height), -0.00055 if height < 0.026 else -0.005, 0.007)
         rot = Rotation.from_rotvec(limit(0.6 * correction, np.deg2rad(1.2))).as_matrix()
         point = f + rot @ (hand - f) + xy + axis * dz
-        if part in {"foot_2", "foot_3"} and radial < 0.012 and height < 0.04:
+        if part in NEAR_FEET and radial < 0.012 and height < 0.04:
             if filtered is None:
                 filtered = np.r_[raw_xy, correction]
             else:
@@ -1133,9 +1151,7 @@ def run(sim: Sim, layout: Layout, mode: str = "whole", kinematics: dict | None =
     leg_by_slot = {slot: part for part, slot, _ in legs}
     for index, (cap, slot, side) in enumerate(caps, 1):
         arm = arms_[side]
-        grasp = cap_grasp(FOOT_GRASP, side)
-        if cap in {"foot_2", "foot_3"}:
-            grasp = replace(grasp, roll=12)
+        grasp = cap_grasp(NEAR_FOOT_GRASP if cap in NEAR_FEET else FOOT_GRASP, side)
         outcome = fit_foot(
             sim, arm, grasp, expected=(4, index), part=cap, leg_name=leg_by_slot[slot], side=side
         )

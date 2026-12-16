@@ -138,7 +138,10 @@ How the copy was checked. The research controller ran with every call to the sim
 logged (what it read, every command it gave), for one run of each mode; the entry's
 controller, fed the same readings, gave the same commands to the last bit (1,052, 1,731
 and 6,326 commands). [tests/test_stool_gallery.py](../tests/test_stool_gallery.py) replays
-the One leg run on the CPU in CI. The [GPU check](../tests/gpu/stool_gallery_check.py) runs
+the One leg run on the CPU in CI. One change since: the near feet (`foot_2`, `foot_3`) are
+grasped with the palm turned further (azimuth ±55° instead of ±35°; `NEAR_FOOT_GRASP`), which keeps
+the wrist well inside its joint limits while they go on, so in Feet and the whole stool the
+commands are the research controller's only up to the first near foot's pickup. The [GPU check](../tests/gpu/stool_gallery_check.py) runs
 the modes through the entry's own scene.
 
 **Licences.** The stool's meshes and collision shapes are MIT (Fabrica; the licence is in the

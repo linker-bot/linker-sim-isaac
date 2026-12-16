@@ -16,6 +16,7 @@ import json
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -331,3 +332,74 @@ def test_a_pause_is_not_counted_as_running_time():
     assert len(frames) == 5 and not scene.paused
     wall, simulated = scene._clock
     assert wall >= before + 4 * play.FRAME_TIME and simulated == 12.0
+
+
+def layout_from_transcript():
+    """The default layout, its parts reduced to their lowest collision vertex (all the
+    controller needs to place them), from the transcript's header."""
+    with gzip.open(TRANSCRIPT, "rt") as f:
+        header = json.loads(f.readline())
+    parts = {
+        name: ((np.array([[0.0, 0.0, z]]), np.zeros((0, 3), int)),) for name, z in header["lowest"].items()
+    }
+    return controller.Layout(parts)
+
+
+def octagon_margin(q) -> float:
+    """How far [rad] a joint vector lies inside the controller's (J6, J7) octagon (as
+    ``Arm.inverse`` bounds it, without its 0.004 rad guard)."""
+    w = controller.WRIST
+    x = max(0.0, (abs(q[5]) - w[0]) / (w[2] - w[0]))
+    return float(min(w[1] + x * (w[3] - w[1]) - abs(q[6]), w[2] - abs(q[5])))
+
+
+def test_the_near_feet_grasp_is_mirrored_for_the_right_arm():
+    """foot_2 (right arm) is grasped as foot_3 (left) mirrored in the y = 0 plane: the palm
+    point mirrored, the palm frame mirrored (its y axis reversed, so it stays right-handed)."""
+    left = controller.cap_grasp(controller.NEAR_FOOT_GRASP, controller.LEFT)
+    right = controller.cap_grasp(controller.NEAR_FOOT_GRASP, controller.RIGHT)
+    assert (left.az, right.az, left.roll, right.roll) == (-55, 55, 25, 25)
+    mirror = np.diag([1.0, -1.0, 1.0])
+    for p in ((0.38, 0.36, -0.45), (0.323, 0.067, -0.21)):
+        grab_left, frame_left = controller.grasp_pose(np.array(p), left)
+        grab_right, frame_right = controller.grasp_pose(mirror @ np.array(p), right)
+        np.testing.assert_allclose(grab_right, mirror @ grab_left, atol=1e-12)
+        np.testing.assert_allclose(frame_right, mirror @ frame_left @ mirror, atol=1e-12)
+
+
+def insert_margins(grasp, slot, side, layout, arms):
+    """The wrist's octagon margin [rad] of the palm pose that holds a foot upright 70, 36, 15
+    and 0 mm above its leg's end (the leg standing in ``slot``, as in Feet), or None where
+    the controller's IK finds no pose."""
+    arm = arms[side]
+    seat = np.asarray(layout.place(controller.SEAT)[0])
+    goal = np.asarray(layout.seated(seat, slot)) + 3.75 * controller.METRES * controller.Z
+    seeds = [arm.home, *np.random.default_rng(41).uniform(arm.lower, arm.upper, size=(12, 7))]
+    margins, previous = [], None
+    for height in (0.07, 0.036, 0.015, 0.0):
+        grab, frame = controller.grasp_pose(goal + height * controller.Z, grasp)
+        for seed in ([previous] if previous is not None else []) + seeds:
+            q = arm.inverse(grab, frame, seed)
+            if q is not None:
+                break
+        margins.append(None if q is None else octagon_margin(q))
+        previous = q
+    return margins
+
+
+def test_the_near_feet_keep_the_wrist_well_inside_its_octagon_on_their_way_in():
+    """The near feet's grasp leaves the wrist at least 0.3 rad inside its octagon from 70 mm
+    above the leg's end down to it (the earlier grasp, azimuth -35 deg and roll 12 deg, found
+    no pose for foot_2 or foot_3 above the leg, or less than 0.1 rad)."""
+    layout, arms = layout_from_transcript(), controller.arms()
+    earlier = replace(controller.FOOT_GRASP, roll=12)
+    checked = set()
+    for part, slot, side in controller.ORDER[1]:
+        if part not in controller.NEAR_FEET:
+            continue
+        checked.add(part)
+        margins = insert_margins(controller.cap_grasp(controller.NEAR_FOOT_GRASP, side), slot, side, layout, arms)
+        assert all(m is not None and m >= 0.3 for m in margins), (part, margins)
+        before = insert_margins(controller.cap_grasp(earlier, side), slot, side, layout, arms)
+        assert any(m is None or m < 0.1 for m in before), (part, before)
+    assert checked == set(controller.NEAR_FEET)

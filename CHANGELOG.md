@@ -7,6 +7,15 @@ version.
 
 ## Unreleased
 
+- **Gallery entry `stool-assembly`: the near feet (`foot_2`, `foot_3`) are grasped with the palm
+  turned to azimuth ±55° (`NEAR_FOOT_GRASP`, −55° on the left arm, mirrored for the right; was ±35°
+  with roll 12°, now the other feet's roll 25°).**
+  During their insert the wrist had come within 0.004 rad of its joint limits (J6/J7 octagon), and
+  a foot that pivoted in the hand on the leg's rim then had no reachable correction (`insert-ik`);
+  it now keeps 0.35-0.66 rad. Feet live on MuJoCo from 10 start offsets: 8/10 -> 10/10 with v1
+  files and 8/10 -> 10/10 with geared-shaft-v2 files. Here: feet 10 of 10 runs with v2 files
+  and 10 of 10 with v1 files, whole 9 of 10 with v2 files (the failure a leg, before any foot). The released recorded run is the earlier
+  controller's; it still replays.
 - **Hand motor `geared-shaft-v2`** for every hand whose `motor.yaml` names it (linker-sim-assets
   from this release on: the O6 and the O30): the shaft is updated every physics step from the
   measured joint position and speed, with an optional `shaft_inertia`, fused with the torque
