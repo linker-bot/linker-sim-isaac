@@ -77,12 +77,13 @@ Playground 和 gallery 的窗口都需要可用的图形显示环境。`uv run l
 
 ## 4. Gallery：预训练策略
 
-策略权重和物体数据不在仓库里：`run` 第一次运行时从本仓库的 release（如 `ycb-grasp-0.3.0`）下载，校验 sha256 后放入缓存。离线机器上手动放置文件的方法见 [gallery](../gallery.md#the-files)。
+策略权重和物体数据不在仓库里：`run` 第一次运行时从本仓库的 release（如 `ycb-grasp-0.4.0`）下载，校验 sha256 后放入缓存。离线机器上手动放置文件的方法见 [gallery](../gallery.md#the-files)。
 
 ```bash
 uv run linker-sim-isaac gallery list               # 所有条目
 uv run linker-sim-isaac gallery info ycb-grasp     # 说明、许可证和文件
 uv run linker-sim-isaac gallery run ycb-grasp      # 打开
+uv run linker-sim-isaac gallery run ycb-grasp --hand o30   # 换成 LinkerHand O30 灵巧手
 ```
 
 `run` 把条目的文件（约 12 MB）下载到 `~/.cache/linker-sim-isaac/gallery/`，校验后打开工作站和控制面板。从 31 个训练时未见过的 YCB 物体中选择一个，按 **Drop** 将它放到桌面左侧的随机位置，静置姿态和朝向随机。入选物体及其静置姿态在训练项目指定区域的评测中达到了 95% 的抓取成功率门槛。

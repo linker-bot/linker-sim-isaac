@@ -8,6 +8,7 @@ repository it was trained or developed in; the gallery shows it.
 uv run linker-sim-isaac gallery list               # the entries
 uv run linker-sim-isaac gallery info ycb-grasp     # its description, licences and files
 uv run linker-sim-isaac gallery run ycb-grasp      # open it
+uv run linker-sim-isaac gallery run ycb-grasp --hand o30   # with LinkerHand O30 hands
 ```
 
 `run` checks that the entry is made for this linker-sim-isaac version, downloads its files into
@@ -16,11 +17,12 @@ entry's scene. It returns when you close the window.
 
 ## The files
 
-An entry's weights and data (for `ycb-grasp`: `policy.npz` and `objects.npz`; for
+An entry's weights and data (for `ycb-grasp`: `policy.npz` and `objects.npz`, and with
+`--hand o30` `policy_o30.npz` and `objects_o30.npz`; only the chosen hand's are downloaded; for
 `l30-cylinder-rotation`: `policy.npz`, `grasps.npz` and the robot files `l30_left_bench.tar.gz`;
 for `stool-assembly`: the stool and its recorded run, `fabrica_stool.tar.gz`) are not in the
 repository or the package. Each entry version is a release of this repository named
-`<entry>-<version>` (for example `ycb-grasp-0.3.0`) holding those files; the manifest lists
+`<entry>-<version>` (for example `ycb-grasp-0.4.0`) holding those files; the manifest lists
 their URLs and sha256. A download goes to a temporary file and is moved into the cache only
 when its sha256 matches, so an interrupted or wrong download never replaces a good file.
 
@@ -30,10 +32,14 @@ instead of `~/.cache`); `run` uses them if their sha256 matches.
 
 ## `ycb-grasp`: grasp YCB objects with the left hand
 
-One workstation and a panel:
+One workstation and a panel. `--hand` picks the hand: `o6` (the default; LW-v0 as shipped) or
+`o30` (LW-v0 with LinkerHand O30 hands, the station `lw_v0_o30`). Each hand has its own policy,
+trained on that hand, and its own objects; the panel's title names the hand.
 
-- **Object**: one of 31 objects of the YCB Object and Model Set (cans, boxes, bottles, fruit,
-  ten stacking cups, balls, a mug, a foam brick, a padlock, a Rubik's cube). None of them was
+- **Object**: one of the objects of the YCB Object and Model Set the hand's policy grasps
+  (cans, boxes, bottles, fruit, ten stacking cups, balls, a mug, a foam brick, a Rubik's cube;
+  31 with the O6, which also holds a padlock; 33 with the O30, which also holds the bowl, the
+  sponge and the banana). None of them was
   among the policy's training objects. The [entry manifest](../policy-gallery/ycb-grasp/manifest.yaml)
   reports how the objects and resting poses were selected: each met a 95% grasp-success
   threshold in the training project's evaluation over the drop region below.
@@ -49,9 +55,12 @@ One workstation and a panel:
   if not, why.
 - **Reset**: clears the table and sends the arm home.
 
-Thin and flat objects (cutlery, markers, dice, screwdrivers) and the bowl are not in the
-list because grasps are unreliable. The [GPU regression test](../tests/gpu/test_gallery_gpu.py)
-checks that all 31 objects settle and that the tomato soup can and apple can each be grasped.
+Thin and flat objects (cutlery, markers, dice, screwdrivers) are not in the lists because
+grasps are unreliable. The O30's policy is the stronger: over the drop region it grasps 95.3%
+of training objects and 80.8% of all YCB objects in the training project's deterministic
+evaluation (the O6's: 91.4% and 76.8%). The [GPU regression test](../tests/gpu/test_gallery_gpu.py)
+checks that every object settles with either hand, that the O6 grasps the tomato soup can and
+the apple, and that the O30 grasps six objects in three drops each.
 
 The scene runs at about 0.5-0.8× real time: fastest with the object
 at rest, slower while it settles or is grasped (contacts cost time).
