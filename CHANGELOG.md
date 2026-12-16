@@ -48,7 +48,7 @@ version.
   builds the station with a LinkerHand O30 (20 driven joints) on each arm, the same arms,
   cameras, support, poses and physics. Each hand is a `HandAction` of 20 shafts with the
   motor `hands/o30/motor.yaml` names (`geared-shaft-v2` from linker-sim-assets' O30 on; a speed
-  limit per shaft) and the torque guard on every drive. `hand.presets("lw_v0_o30")` has its "open" and "close" (a power
+  limit per shaft) and the torque guard on every drive. `hand.presets("lw_v0_o30")` has its "open" (its home) and "close" (a power
   grasp, `hand.O30_CLOSE`). `assets`, `physics` and `workstation` take an `assembly` argument
   (default `"lw_v0"`, built as before); the O30's USD files convert into `<key>/lw_v0_o30/` of
   the cache.

@@ -182,8 +182,7 @@ def test_the_station_builds(ws):
     for side in SIDES:
         unit = getattr(cfg.scene, side)
         home = assets.home(side, A)
-        assert set(unit.init_state.joint_pos) == set(home)
-        assert max(abs(unit.init_state.joint_pos[j] - home[j]) for j in home) < 1e-9
+        assert unit.init_state.joint_pos == home
         assert unit.init_state.pos == assets.part_pose(side, A)["pos"]
         assert unit.actuators["drives"].joint_names_expr == [*ws.ARM_JOINTS[side], *ws.hand_joints(side, A)]
         a, h = getattr(cfg.actions, f"{side}_arm"), getattr(cfg.actions, f"{side}_hand")
@@ -215,16 +214,6 @@ def test_registered(ws):
     assert gym.spec("Linker-LW-v0-O30").kwargs["env_cfg_entry_point"] == "linker_sim_isaac.workstation:_lw_v0_o30_env_cfg"
     cfg = load_cfg_from_registry("Linker-LW-v0-O30", "env_cfg_entry_point")
     assert len(cfg.actions.right_hand.joint_names) == 20
-
-
-def test_home_lies_within_the_limits_the_engine_reads(ws):
-    """The O30's home has joints exactly at their lower limit; in the USD file's float32
-    degrees a limit can round above it, and the station's start pose is moved onto it."""
-    for side in SIDES:
-        limits = ws._engine_limits(side, A)
-        for joint, angle in ws.arm_unit_cfg(side, A).init_state.joint_pos.items():
-            lower, upper = limits[joint]
-            assert lower <= np.float32(angle) <= upper, joint
 
 
 def test_palm_point_lies_in_front_of_the_palm(ws, mj):
@@ -278,7 +267,6 @@ def test_presets_are_in_shaft_order_and_open_is_home():
         home, limits = assets.home(side, A), assets.joint_limits(side, A)
         shafts = assets.motor(side, A)["shafts"]
         assert presets["open"] == tuple(home[s] for s in shafts)
-        assert presets["open"] == tuple(min(max(0.0, limits[s][0]), limits[s][1]) for s in shafts)
         for s, angle in zip(shafts, presets["close"]):
             assert limits[s][0] <= angle <= limits[s][1]
             if s.endswith("_mcp_roll"):

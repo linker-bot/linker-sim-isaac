@@ -101,9 +101,8 @@ joints stay at 0: each finger touches its neighbour beyond about 2-3 degrees."""
 @cache
 def presets(assembly: str = "lw_v0") -> dict[str, tuple[float, ...]]:
     """An assembly's hand presets: name -> shaft targets [rad] in its motor's shaft order (both
-    hands alike). LW-v0: :data:`PRESETS`. ``lw_v0_o30``: "open", each joint at 0 clamped into
-    its range (its lower limit where that is above 0: the home pose), and "close",
-    :data:`O30_CLOSE`."""
+    hands alike). LW-v0: :data:`PRESETS`. ``lw_v0_o30``: "open", the ``home`` keyframe, and
+    "close", :data:`O30_CLOSE` clamped into the joint ranges."""
     if assembly == "lw_v0":
         return PRESETS
     if assembly != "lw_v0_o30":
@@ -113,10 +112,10 @@ def presets(assembly: str = "lw_v0") -> dict[str, tuple[float, ...]]:
         shafts = assets.motor(side, assembly)["shafts"]
         limits = assets.joint_limits(side, assembly)
         prefix = f"hand_{side[0]}h_"
-        poses = {"open": {}, "close": O30_CLOSE}
+        home = assets.home(side, assembly)
         found = {
-            name: tuple(min(max(pose.get(s.removeprefix(prefix), 0.0), limits[s][0]), limits[s][1]) for s in shafts)
-            for name, pose in poses.items()
+            "open": tuple(home[s] for s in shafts),
+            "close": tuple(min(max(O30_CLOSE.get(s.removeprefix(prefix), 0.0), limits[s][0]), limits[s][1]) for s in shafts),
         }
         if result and found != result:
             raise ValueError(f"{assembly}: the hands' joint ranges differ, so do their presets")

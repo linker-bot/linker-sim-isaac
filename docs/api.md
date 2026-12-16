@@ -420,8 +420,8 @@ from `"open"`; the side-roll joints stay at 0 (each finger touches its neighbour
 ### `presets(assembly="lw_v0")`
 
 An assembly's hand presets, name → shaft targets [rad] in its motor's shaft order: `PRESETS`
-for LW-v0; for `"lw_v0_o30"`, `"open"` (every joint at 0, clamped into its range: the home
-pose) and `"close"` (`O30_CLOSE`).
+for LW-v0; for `"lw_v0_o30"`, `"open"` (the `home` keyframe) and `"close"` (`O30_CLOSE`,
+clamped into the joint ranges).
 
 ### `THUMB_OPPOSE_YAW`
 

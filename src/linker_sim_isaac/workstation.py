@@ -131,53 +131,14 @@ def _pose(part: str, assembly: str = assets.NAME) -> dict:
     return assets.part_pose(part, assembly)
 
 
-@cache
-def _engine_limits(part: str, assembly: str = assets.NAME) -> dict[str, tuple[float, float]]:
-    """The position limits [rad] of a part's revolute joints as the engine reads them from its
-    USD file: the file's float32 degrees in radians, rounded to float32."""
-    import numpy as np
-    from pxr import UsdPhysics
-
-    limits = {}
-    stage = assets.open_stage(assets.usd(part, assembly))
-    for prim in stage.Traverse():
-        if prim.IsA(UsdPhysics.RevoluteJoint):
-            joint = UsdPhysics.RevoluteJoint(prim)
-            lower, upper = joint.GetLowerLimitAttr().Get(), joint.GetUpperLimitAttr().Get()
-            if lower is not None and upper is not None:
-                limits[prim.GetName()] = tuple(float(np.float32(v * (np.pi / 180))) for v in (lower, upper))
-    return limits
-
-
-def _home(side: str, assembly: str = assets.NAME) -> dict[str, float]:
-    """The unit's ``home`` keyframe, each angle within its joint's limits as the engine reads
-    them. The O30's home has joints exactly at their lower limit, which the USD file stores in
-    degrees: back in radians a limit can round to above the keyframe's angle (by up to 1e-7
-    rad), and Isaac Lab refuses a default position outside the limits; that angle becomes the
-    limit. LW-v0's home is unchanged."""
-    import numpy as np
-
-    home = dict(assets.home(side, assembly))
-    limits = _engine_limits(side, assembly)
-    for name, angle in home.items():
-        if name in limits:
-            lower, upper = limits[name]
-            if np.float32(angle) < lower:
-                home[name] = lower
-            elif np.float32(angle) > upper:
-                home[name] = upper
-    return home
-
-
 def arm_unit_cfg(side: str, assembly: str = assets.NAME) -> ArticulationCfg:
     """One arm unit, at its pose in ``lw_v0.xml`` (the assembly's scene), starting in the
     ``home`` keyframe."""
-    home = _home(side, assembly)
     return ArticulationCfg(
         prim_path="{ENV_REGEX_NS}/" + side,
         spawn=UsdFileCfg(usd_path=str(assets.usd(side, assembly))),
         init_state=ArticulationCfg.InitialStateCfg(
-            **_pose(side, assembly), joint_pos=dict(home), joint_vel={".*": 0.0}
+            **_pose(side, assembly), joint_pos=dict(assets.home(side, assembly)), joint_vel={".*": 0.0}
         ),
         actuators={
             "drives": ImplicitActuatorCfg(
