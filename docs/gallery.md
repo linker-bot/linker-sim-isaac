@@ -124,16 +124,17 @@ The panel:
 
 - **Mode**:
   - **Whole stool, replay** (opens playing): a recorded run of the controller on this product's
-    physics (linker-sim-isaac 2.0.0, 391 s of simulated time). It poses the robot and the parts
+    physics (linker-lw-v0 2.0.0, 365 s of simulated time). It poses the robot and the parts
     frame by frame without stepping physics, so **Speed** (1×, 2×, 4×, 8×; it opens at 4×) is
     exact at every level.
-  - **Whole stool, live**: the controller on live physics. It succeeded in 31 of 40 measured
-    runs (24 of 30 in the research repository, 7 of 10 through this entry), in 380-460 s of
-    simulated time. Nearly all failures are a leg that jams in its socket or tips after its
-    release, most often the last two legs: their grasp presses the leg into the palm, so it
+  - **Whole stool, live**: the controller on live physics. It succeeded in 33 of 40 measured
+    runs through this entry (on linker-lw-v0 2.0.0, the O6 on the hand motor geared-shaft-v2;
+    with 1.x's O6, 31 of 40), in 370-520 s of simulated time. Every failure is a leg: one that
+    jams in its socket (3), tips after its release (3) or cannot be aligned within the arm's
+    reach (1), most often the last two legs: their grasp presses the leg into the palm, so it
     cannot centre itself.
-  - **One leg, live** (about 45 s) and **Feet, live** (the four legs placed in their sockets,
-    then the four feet; about 190 s): 20 of 20 runs each.
+  - **One leg, live** (about 45 s; 4 of 20 runs took 110-150 s) and **Feet, live** (the four
+    legs placed in their sockets, then the four feet; about 185 s): 20 of 20 runs each.
 - **Start** runs a live mode from the reset scene, **Pause** holds it, **Reset** puts every part
   back. Changing the mode resets the scene.
 - The status line shows what the controller is doing, how many legs and feet are in place

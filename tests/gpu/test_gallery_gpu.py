@@ -98,7 +98,7 @@ def test_stool_assembly_one_leg_replay_and_reset():
 def test_stool_assembly_feet_and_whole():
     feet = report(HERE / "stool_gallery_check.py", "--mode", "feet")
     print(feet)
-    assert [run["outcome"] for run in feet["runs"]] == ["whole-seated"]  # 20 of 20 measured
+    assert [run["outcome"] for run in feet["runs"]] == ["whole-seated"]  # 20 of 20 measured (0.2.0)
     whole = report(HERE / "stool_gallery_check.py", "--mode", "whole")
     print(whole)  # about 80% succeed: report the outcome, require only that it ran to one
     assert whole["runs"][0]["outcome"] and whole["runs"][0]["sim_s"] > 30

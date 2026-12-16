@@ -7,6 +7,11 @@ version.
 
 ## Unreleased
 
+- **Gallery entry `stool-assembly` 0.2.0:** the recorded run is re-recorded with the current
+  controller on linker-lw-v0 2.0.0 (`whole_replay.npz` in `fabrica_stool.tar.gz`, 365 s; was
+  `trial03_replay.npz` on 1.x's O6), and the quoted rates are measured again on it, with the
+  same numbers of runs: the whole stool 33 of 40 (was 31 of 40), the feet 20 of 20, one leg 20 of
+  20. `tests/gpu/stool_gallery_check.py --record` records a run in the replay's format.
 - **LW-v0's files: `linker-lw-v0` 2.0.0** (linker-sim-assets 2.0.0; `pyproject.toml` pins the tag
   `v2.0.0`). It changes LW-v0's physics in one place, the O6: the hand motor model
   `geared-shaft-v2` (shaft inertia 0.15 / 0.09 kg·m²) and softer joint limits (solimplimit 0.95);
