@@ -127,18 +127,18 @@ def test_without_the_converter_the_error_says_what_to_do(cache, monkeypatch):
 
 
 def test_the_installed_files_are_the_pinned_release():
-    """pyproject.toml installs LW-v0's files from a 1.x release tag of linker-sim-assets, and the
-    installed package is that release (a stale environment fails here). Within 1.x LW-v0 stays
-    the same robot (linker-sim-assets' promise), so moving to another 1.x release changes only
-    pyproject.toml and uv.lock; 2.0.0 would be a product decision."""
+    """pyproject.toml installs LW-v0's files from a 2.x release tag of linker-sim-assets, and the
+    installed package is that release (a stale environment fails here). Within 2.x LW-v0 stays
+    the same robot (linker-sim-assets' promise), so moving to another 2.x release changes only
+    pyproject.toml and uv.lock; 3.0.0 would be a product decision."""
     import importlib.metadata
     import re
     import tomllib
 
     project = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]
     (pin,) = [d for d in project["dependencies"] if d.startswith("linker-lw-v0 ")]
-    tag = re.fullmatch(r"linker-lw-v0 @ git\+https://github\.com/linker-bot/linker-sim-assets@v(1\.\d+\.\d+)", pin)
-    assert tag, f"pyproject.toml pins {pin!r}, not a 1.x release tag"
+    tag = re.fullmatch(r"linker-lw-v0 @ git\+https://github\.com/linker-bot/linker-sim-assets@v(2\.\d+\.\d+)", pin)
+    assert tag, f"pyproject.toml pins {pin!r}, not a 2.x release tag"
     assert importlib.metadata.version("linker-lw-v0") == tag[1]
 
 

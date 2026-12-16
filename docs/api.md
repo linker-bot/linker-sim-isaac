@@ -19,7 +19,7 @@ promises the names it gives to that environment: the scene entities, the action 
 observation, event and termination terms listed below, and the gym ids `Linker-LW-v0` and
 `Linker-LW-v0-O30` (LW-v0 with O30 hands). The
 names of LW-v0's bodies, joints, sites and cameras are those of its files, which
-linker-sim-assets keeps fixed throughout 1.x.
+linker-sim-assets keeps fixed throughout 2.x.
 
 **Conventions.**
 - Units: metres, radians, seconds, kilograms, newton metres.
