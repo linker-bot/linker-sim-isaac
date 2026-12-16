@@ -86,7 +86,7 @@ uv run linker-sim-isaac gallery run ycb-grasp      # 打开
 uv run linker-sim-isaac gallery run ycb-grasp --hand o30   # 换成 LinkerHand O30 灵巧手
 ```
 
-`run` 把条目的文件（约 12 MB）下载到 `~/.cache/linker-sim-isaac/gallery/`，校验后打开工作站和控制面板。从 31 个训练时未见过的 YCB 物体中选择一个，按 **Drop** 将它放到桌面左侧的随机位置，静置姿态和朝向随机。入选物体及其静置姿态在训练项目指定区域的评测中达到了 95% 的抓取成功率门槛。
+`run` 把所选手的文件（约 12-13 MB）下载到 `~/.cache/linker-sim-isaac/gallery/`，校验后打开工作站和控制面板。从训练时未见过的 YCB 物体中选择一个（O6 手 31 个，O30 手 33 个），按 **Drop** 将它放到桌面左侧的随机位置，静置姿态和朝向随机。入选物体及其静置姿态在训练项目指定区域、用该手策略的评测中达到了 95% 的抓取成功率门槛。
 
 等物体静止后按 **Grasp**。策略读取物体文件中的 512 个表面点，以及仿真的物体、机器人状态和示教抓取位姿，一次性修正示教轨迹。左手随后沿轨迹尝试抓取、抬升 15 cm 并保持 2 秒。状态行显示结果，**Reset** 清空桌面。策略权重仅供非商业研究使用，许可证见 `gallery info ycb-grasp`。详见 [Gallery 的操作与评测说明](../gallery.md)。
 

@@ -214,6 +214,11 @@ def test_an_entry_without_options_refuses_one_and_bad_options_are_refused(fake_g
     make_entry(fake_gallery)
     with pytest.raises(gallery.GalleryError, match="has no option 'hand'"):
         gallery.run("demo", hand="o30")
+    with pytest.raises(gallery.GalleryError, match="has no option 'hand'"):
+        gallery.options("demo", hand=None)
+    make_entry(fake_gallery, "listed", options=["hand"])
+    with pytest.raises(gallery.GalleryError, match="options must map"):
+        gallery.manifest("listed")
     make_entry(fake_gallery, "nodefault", options={"hand": {"choices": ["o6"], "default": "o30"}})
     with pytest.raises(gallery.GalleryError, match="choices and a default"):
         gallery.manifest("nodefault")
@@ -228,7 +233,21 @@ def test_cli_run_passes_the_hand(monkeypatch):
     monkeypatch.setattr(gallery, "run", lambda name, **options: ran.append((name, options)))
     assert cli.main(["gallery", "run", "ycb-grasp", "--hand", "o30"]) == 0
     assert cli.main(["gallery", "run", "ycb-grasp"]) == 0
-    assert ran == [("ycb-grasp", {"hand": "o30"}), ("ycb-grasp", {})]
+    assert cli.main(["gallery", "run", "ycb-grasp", "--hand", ""]) == 0
+    assert ran == [("ycb-grasp", {"hand": "o30"}), ("ycb-grasp", {}), ("ycb-grasp", {"hand": ""})]
+    with pytest.raises(gallery.GalleryError, match="must be one of"):
+        gallery.options("ycb-grasp", hand="")  # an empty --hand is refused, not the default
+
+
+def test_info_lists_the_options_and_each_artifacts_choice(fake_gallery):
+    make_hand_entry(fake_gallery)
+    lines = gallery.info("hands").splitlines()
+    assert "Option hand: o6, o30 (default o6)" in lines
+    assert {line.split(":")[0].strip(): line.split("(")[-1] for line in lines if "(hand" in line} == {
+        "o6.bin": "hand o6)",
+        "o30.bin": "hand o30)",
+    }
+    assert any(line.startswith("  common.bin: ") and "(hand" not in line for line in lines)
 
 
 def test_ycb_grasp_offers_both_hands_each_with_its_policy_and_objects():

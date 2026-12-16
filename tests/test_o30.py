@@ -181,8 +181,11 @@ def test_the_station_builds(ws):
         assert usd == str(assets.usd(part, A)) and f"/{A}/" in usd
     for side in SIDES:
         unit = getattr(cfg.scene, side)
-        home = assets.home(side, A)
+        home, limits = assets.home(side, A), assets.joint_limits(side, A)
         assert unit.init_state.joint_pos == home
+        for joint, angle in home.items():  # the USD files' float32 degrees move a limit by up to 1e-7 rad
+            lower, upper = limits[joint]
+            assert lower + (1e-6 if lower else 0) <= angle <= upper - (1e-6 if upper else 0), joint
         assert unit.init_state.pos == assets.part_pose(side, A)["pos"]
         assert unit.actuators["drives"].joint_names_expr == [*ws.ARM_JOINTS[side], *ws.hand_joints(side, A)]
         a, h = getattr(cfg.actions, f"{side}_arm"), getattr(cfg.actions, f"{side}_hand")

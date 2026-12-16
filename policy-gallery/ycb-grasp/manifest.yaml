@@ -10,8 +10,8 @@ description: |
   each finger closes. The grasp then runs open loop, within the real controller's limits.
 
   Objects: YCB objects (cans, boxes, bottles, fruit, ten stacking cups, balls, a mug, a foam
-  brick, a Rubik's cube; 31 with the O6, 33 with the O30, which also holds the bowl, the
-  sponge and the banana), each dropped in one of its resting poses at random, at a random
+  brick, a Rubik's cube; 31 with the O6, which also holds a padlock; 33 with the O30, which
+  also holds the bowl, the sponge and the banana), each dropped in one of its resting poses at random, at a random
   spot in the region the policy was trained on (x 0.2-0.62 m, y 0-0.56 m). None of them was
   among the 3,200 training objects; they and their poses are the ones the training
   repository's evaluation over that region found grasped in at least 95% of trials with
@@ -22,13 +22,14 @@ description: |
   anywhere in that region, for 2,000 updates (12.8 million episodes). O6: on LW-v0 with the
   O6's first motor model (ycb-grasp 0.3.0's policy). O30: on LW-v0 with O30 hands and the
   hand motor geared-shaft-v2; its deterministic evaluation over the region grasps 95.3% of
-  training objects and 80.8% of all YCB objects (the O6's: 91.4% and 76.8%).
+  training objects and 80.8% of all YCB objects (the O6's, on its first motor model: 91.4%
+  and 76.8%).
 license: |
   Policy weights: research use only (non-commercial). Trained on DexGraspNet objects
   (CC BY-NC 4.0).
   Objects: YCB Object and Model Set, CC BY 4.0 (Calli et al., "The YCB Object and Model
   Set", IEEE Robotics & Automation Magazine, 2015).
-linker_sim_isaac: ">=2.0.0,<3"
+linker_sim_isaac: ">=2.2.0,<3"
 options:
   hand:
     choices: [o6, o30]

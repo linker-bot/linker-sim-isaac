@@ -38,8 +38,8 @@ O30_GRASPS = ("005_tomato_soup_can", "013_apple", "025_mug", "065-c_cups", "077_
 
 
 def test_with_o30_hands_every_object_comes_to_rest_and_the_grasps_hold():
-    """--hand o30: the station with O30 hands and its own policy; each of six objects grasped
-    in 3 drops at random spots and poses."""
+    """--hand o30: the station with O30 hands and its own policy; six objects, each dropped 3
+    times at random spots and poses, at least 16 of the 18 drops grasped."""
     r = report(HERE / "gallery_check.py", "--hand", "o30", "--repeat", "3", *O30_GRASPS)
     print(r)
     assert r["hand"] == "o30" and r["objects"] == 33 and r["not_at_rest"] == []

@@ -94,6 +94,8 @@ def manifest(name: str) -> dict:
     if data["name"] != name:
         raise GalleryError(f"{file}: name {data['name']!r} is not the folder name {name!r}")
     options = data.get("options") or {}
+    if not isinstance(options, dict):
+        raise GalleryError(f"{file}: options must map each option to its choices and default")
     for option, spec in options.items():
         if not (isinstance(spec, dict) and spec.get("choices") and spec.get("default") in spec["choices"]):
             raise GalleryError(f"{file}: option {option!r} needs choices and a default among them")
@@ -161,10 +163,10 @@ def options(name: str, **chosen) -> dict:
     available = data.get("options") or {}
     result = {k: v["default"] for k, v in available.items()}
     for option, value in chosen.items():
-        if value is None:
-            continue
         if option not in available:
             raise GalleryError(f"{name} has no option {option!r}")
+        if value is None:
+            continue
         if value not in available[option]["choices"]:
             raise GalleryError(f"{name}: {option} must be one of {available[option]['choices']}, not {value!r}")
         result[option] = value

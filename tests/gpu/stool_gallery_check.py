@@ -1,17 +1,18 @@
 """Drive the stool-assembly scene through its buttons, without a window. Prints one JSON line.
 
     python tests/gpu/stool_gallery_check.py [--mode one-leg|feet|whole] [--runs N] [--reset-at TICK]
-        [--pause-at TICK] [--record PATH]
+        [--pause-at TICK] [--record PATH] [--record-under SECONDS]
 
 Always: the replay's last frame has every leg and foot in place; after Reset no part
 moves and none touches the robot. Then ``--runs`` live runs of ``--mode`` from Start, each
 with its outcome and simulated time. ``--reset-at`` also presses Reset that many ticks
 into one more run and checks the scene is back as it was reset. ``--pause-at`` pauses one
 more run from the script hook at that tick, resumes it from the hook after 10 paused frames
-and checks it runs to its outcome (the hook is called while paused). ``--record`` writes the
-first run that ends ``whole-seated`` (within ``--record-under`` simulated seconds) as the entry's replay (``whole_replay.npz``: time, both
+and checks it runs to its outcome (the hook is called while paused). ``--record`` (with
+``--mode whole`` only) writes the first run that ends ``whole-seated`` (within
+``--record-under`` simulated seconds) as the entry's replay (``whole_replay.npz``: time, both
 units' joint positions and the nine parts' poses, environment frame, every 4th control tick,
-15 Hz, float32), and its tick, to PATH.
+15 Hz, and the run's last tick; float32) to PATH.
 """
 
 import argparse
@@ -34,6 +35,8 @@ parser.add_argument("--pause-at", type=int, default=0)
 parser.add_argument("--record", default="")
 parser.add_argument("--record-under", type=float, default=float("inf"))
 args = parser.parse_args()
+if args.record and args.mode != "whole":
+    parser.error("--record writes the whole stool's replay: use it with --mode whole")
 
 controller = play.controller
 files = play.load_archive(gallery.fetch("stool-assembly")[play.ARCHIVE])
@@ -100,10 +103,15 @@ with launch_simulation(cfg, {"headless": True}):
             scene.ticked = recording
         scene.press("start")
         start = time.perf_counter()
-        scene.step()  # runs the controller to its outcome
+        try:
+            scene.step()  # runs the controller to its outcome
+        finally:
+            if args.record and not recorded:
+                scene.ticked = ticked
         wall = time.perf_counter() - start
         if args.record and not recorded:
-            scene.ticked = ticked
+            if frames["step"][-1] != scene._tick:
+                sample(frames)  # the run's last tick
             if scene.outcome == "whole-seated" and scene.sim_time <= args.record_under:
                 step = np.asarray(frames["step"], dtype=np.int32)
                 np.savez_compressed(

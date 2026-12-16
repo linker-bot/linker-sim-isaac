@@ -281,7 +281,7 @@ def stool_scene():
     from linker_sim_isaac import gallery
 
     play = gallery.load("stool-assembly")
-    replay = {"t": np.arange(5866) / 15, "case": np.array("live-02")}  # entry times: 15 a second, 391 s
+    replay = {"t": np.arange(5475) / 15}  # entry times: 15 a second, 365 s
     return play, play.StoolScene(None, None, None, replay, sim=StandInSim())
 
 

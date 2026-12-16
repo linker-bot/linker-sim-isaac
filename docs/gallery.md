@@ -58,9 +58,11 @@ trained on that hand, and its own objects; the panel's title names the hand.
 Thin and flat objects (cutlery, markers, dice, screwdrivers) are not in the lists because
 grasps are unreliable. The O30's policy is the stronger: over the drop region it grasps 95.3%
 of training objects and 80.8% of all YCB objects in the training project's deterministic
-evaluation (the O6's: 91.4% and 76.8%). The [GPU regression test](../tests/gpu/test_gallery_gpu.py)
-checks that every object settles with either hand, that the O6 grasps the tomato soup can and
-the apple, and that the O30 grasps six objects in three drops each.
+evaluation (the O6's: 91.4% and 76.8%, trained and evaluated on the O6's first motor model,
+`geared-shaft-v1`, as its objects were selected). The
+[GPU regression test](../tests/gpu/test_gallery_gpu.py) checks that every object settles with
+either hand, that the O6 grasps the tomato soup can and the apple, and that the O30 grasps in
+at least 16 of 18 drops (six objects, three drops each).
 
 The scene runs at about 0.5-0.8× real time: fastest with the object
 at rest, slower while it settles or is grasped (contacts cost time).

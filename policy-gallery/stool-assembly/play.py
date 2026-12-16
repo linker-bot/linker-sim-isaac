@@ -531,8 +531,8 @@ class StoolScene:
             self.state = "running"
             self.replay_time, self._last = 0.0, time.perf_counter()
             self.message = (
-                f"A recorded run on linker-sim-isaac's physics ({self.replay['case']}, "
-                f"{float(self.replay['t'][-1]):.0f} s)."
+                "A recorded run on linker-sim-isaac's physics and linker-lw-v0 2.0.0 "
+                f"({float(self.replay['t'][-1]):.0f} s)."
             )
             self._show(0)
         else:

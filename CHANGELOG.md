@@ -18,14 +18,15 @@ version.
   and it carries LW-v0 with O30 hands (`assemblies/lw_v0_o30/`). A policy trained on 1.x's O6 may
   grasp differently: evaluate it again. (`uv.lock` is re-locked once the tag exists.)
 - **Gallery entry `ycb-grasp` 0.4.0: choose the hand.** `gallery run ycb-grasp --hand o30` opens
-  LW-v0 with LinkerHand O30 hands and an O30 grasp policy (the L2 recipe on the O30 with
-  geared-shaft-v2, 2,000 updates; deterministic evaluation over the drop region: 95.3% of
-  training objects, 80.8% of all YCB objects, the O6's 91.4% and 76.8%), with the 33 YCB objects
-  it grasps in at least 95% of trials there; `--hand o6` (the default) is 0.3.0's policy and
-  objects. The O30's six hand offsets are the O6's shafts, mapped onto its 20 joints by its
-  demonstration's synergy. The gallery has entry options: a manifest's `options` (choices and a
-  default) and artifacts for one choice only; `gallery.run`/`fetch` take them and fetch only the
-  chosen hand's files (`gallery.options`); `gallery run` takes `--hand`.
+  LW-v0 with LinkerHand O30 hands and an O30 grasp policy (the O6 policy's recipe, one-step PPO
+  with a PointNet actor, on the O30 with geared-shaft-v2, 2,000 updates; deterministic
+  evaluation over the drop region: 95.3% of training objects, 80.8% of all YCB objects), with the
+  33 YCB objects it grasps in at least 95% of trials there; `--hand o6` (the default) is 0.3.0's
+  policy and objects, trained, evaluated (91.4% and 76.8%) and selected on the O6's first motor
+  model, geared-shaft-v1. The O30's six hand offsets are the O6's shafts, mapped onto its 20
+  joints by its demonstration's synergy. The gallery has entry options: a manifest's `options`
+  (choices and a default) and artifacts for one choice only; `gallery.run`/`fetch` take them and
+  fetch only the chosen hand's files (`gallery.options`); `gallery run` takes `--hand`.
 - **Gallery entry `stool-assembly`: the near feet (`foot_2`, `foot_3`) are grasped with the palm
   turned to azimuth ±55° (`NEAR_FOOT_GRASP`, −55° on the left arm, mirrored for the right; was ±35°
   with roll 12°, now the other feet's roll 25°).**

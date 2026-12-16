@@ -1,4 +1,4 @@
-The files of the policy gallery entry `stool-assembly`, version 0.2.0: both arms assemble the Fabrica stool with a scripted controller. Requires the linker-sim-isaac release after 2.1 (it pins linker-lw-v0 2.0.0, on whose physics the run was recorded).
+The files of the policy gallery entry `stool-assembly`, version 0.2.0: both arms assemble the Fabrica stool with a scripted controller. Requires linker-sim-isaac 2.2 (`>=2.2.0,<3`), which pins linker-lw-v0 2.0.0, the physics the run was recorded on.
 
 You don't need to download these by hand. `uv run linker-sim-isaac gallery run stool-assembly` downloads them into `~/.cache/linker-sim-isaac/gallery/stool-assembly/`, checks the sha256 and opens the scene. If you set `XDG_CACHE_HOME`, use that directory in place of `~/.cache`. On a machine without internet access, copy the file into that folder; see [docs/gallery.md](https://github.com/linker-bot/linker-sim-isaac/blob/main/docs/gallery.md).
 

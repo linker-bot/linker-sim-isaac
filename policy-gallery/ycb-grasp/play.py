@@ -4,7 +4,7 @@
 viewer, with its O6 hands (``o6``, the default) or with LinkerHand O30 hands (``o30``: the
 station ``lw_v0_o30``), each hand with its own policy and objects (:data:`HANDS`). Pick an
 object in the panel and press **Drop**: it is placed at a random spot in the region of the
-table the policy was trained on (the left half: ``demo/region`` in ``policy.npz``), turned
+table the policy was trained on (the left half: ``demo/region`` in the hand's policy file), turned
 at random about the vertical, in one of its resting poses chosen at random. Once it has come to rest, press **Grasp**: the policy looks at it once (512
 points on its surface, its pose, the robot's state) and corrects a recorded grasp
 demonstration (move and turn the palm's path, offset the six finger shafts); the grasp
@@ -20,7 +20,7 @@ Robot: LW-v0 as shipped, or LW-v0 with O30 hands. The left arm streams its own p
 xCore SDK's servo mode, as a planned path is deployed on the real arm); the left hand takes
 shaft targets (``HandAction``); the right unit holds its home pose.
 
-Episode (ticks at 60 Hz; the demonstration's phases are in ``policy.npz``):
+Episode (ticks at 60 Hz; the demonstration's phases are in the hand's policy file, ``policy.npz`` or ``policy_o30.npz``):
 
 1. Drop: robot at home; the object in a resting pose, turned by a random yaw, the centre of
    its bounds uniform over the placement region (x0..x1, y0..y1 in the LW-v0 frame; for this

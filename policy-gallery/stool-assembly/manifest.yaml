@@ -22,7 +22,7 @@ description: |
 license: |
   Stool meshes and collision shapes: MIT (Fabrica, Yunsheng Tian et al.; the licence is in
   the archive). Recorded run: generated with this repository's code.
-linker_sim_isaac: ">=2.1.0,<3"
+linker_sim_isaac: ">=2.2.0,<3"
 artifacts:
   fabrica_stool.tar.gz:
     url: https://github.com/linker-bot/linker-sim-isaac/releases/download/stool-assembly-0.2.0/fabrica_stool.tar.gz

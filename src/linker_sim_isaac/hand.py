@@ -118,7 +118,7 @@ def presets(assembly: str = "lw_v0") -> dict[str, tuple[float, ...]]:
             "close": tuple(min(max(O30_CLOSE.get(s.removeprefix(prefix), 0.0), limits[s][0]), limits[s][1]) for s in shafts),
         }
         if result and found != result:
-            raise ValueError(f"{assembly}: the hands' joint ranges differ, so do their presets")
+            raise ValueError(f"{assembly}: the hands' home keyframes or joint ranges differ, so do their presets")
         result = found
     return result
 

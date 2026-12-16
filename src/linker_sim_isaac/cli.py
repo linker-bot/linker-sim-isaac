@@ -68,7 +68,7 @@ def gallery(command: str, name: str | None, hand: str | None = None) -> int:
     elif command == "info":
         print(g.info(name))
     else:
-        g.run(name, **({"hand": hand} if hand else {}))
+        g.run(name, **({"hand": hand} if hand is not None else {}))
     return 0
 
 
