@@ -94,5 +94,5 @@ publishing the source archive, SHA-256 sums and release notes
 
 A gallery entry's files are published by hand as a release named `<entry>-<version>`,
 marked not latest, e.g.
-`gh release create ycb-grasp-0.3.0 --latest=false policy.npz objects.npz`; its manifest
+`gh release create ycb-grasp-0.4.0 --latest=false policy.npz objects.npz policy_o30.npz objects_o30.npz`; its manifest
 lists their URLs and sha256 (`tests/test_release_links.py` checks the URLs' form).

@@ -19,6 +19,13 @@ physics of ``linker_sim_isaac.physics`` (480 Hz, actions at 60 Hz), an ``ArmActi
 reset to the home pose. User tasks subclass it and change the action options with
 :func:`arm_action_cfg` and :func:`hand_action_cfg`.
 
+The station with O30 hands (the assembly ``lw_v0_o30``, ``linker_sim_isaac.assets``): the same
+scene, physics, actions and observations with the O30 in place of the O6, 20 shaft targets per
+hand (:func:`hand_joints`). Build it with ``env_cfg("lw_v0_o30")`` (registered as
+``Linker-LW-v0-O30``); :func:`scene_cfg`, :func:`arm_unit_cfg`, :func:`arm_action_cfg`,
+:func:`hand_action_cfg`, :func:`camera_cfg`, :func:`body_path` and :func:`palm_pose_w` take
+``assembly`` too. Its files are read only when it is built.
+
 Importing this module applies ``linker_sim_isaac.bootstrap()`` (so import it before Isaac Lab)
 and converts LW-v0's parts to USD on first use.
 """
@@ -50,6 +57,9 @@ from linker_sim_isaac import arm, assets, hand, physics
 __all__ = [
     "LWv0EnvCfg",
     "LWv0SceneCfg",
+    "env_cfg",
+    "scene_cfg",
+    "hand_joints",
     "ActionsCfg",
     "ObservationsCfg",
     "EventsCfg",
@@ -67,6 +77,7 @@ __all__ = [
     "TCP_BODY",
     "PALM_BODY",
     "PALM_OFFSET",
+    "PALM_OFFSETS",
     "CAMERAS",
 ]
 
@@ -94,31 +105,68 @@ The base frame's x axis is the palm normal (fingers flex towards +x), z points f
 wrist to the knuckles. The palm face is at x = 0.02, so the point lies 3.5 cm in front of
 the palm, halfway between wrist and knuckles."""
 
+PALM_OFFSETS = {assets.NAME: PALM_OFFSET, "lw_v0_o30": (0.058, 0.0, 0.048)}
+"""The palm point of each assembly's hand (:data:`PALM_OFFSET` for the O6). The O30's base
+frame has the same axes (and the same body name); its palm face is at x = 0.023 and its
+knuckles (the MCP pitch axes) 0.084-0.098 above the wrist, so the point again lies 3.5 cm in
+front of the palm, halfway between wrist and knuckles."""
+
+
+def _palm_offset(assembly: str) -> tuple[float, float, float]:
+    if assembly not in PALM_OFFSETS:
+        raise ValueError(f"unknown assembly {assembly!r}; one of {tuple(PALM_OFFSETS)}")
+    return PALM_OFFSETS[assembly]
+
+
+def hand_joints(side: str, assembly: str = assets.NAME) -> tuple[str, ...]:
+    """The driven hand joints of one unit, in the motor's shaft order: :data:`HAND_JOINTS` for
+    LW-v0, the O30's 20 for ``lw_v0_o30`` (all of its joints)."""
+    return HAND_JOINTS[side] if assembly == assets.NAME else assets.motor(side, assembly)["shafts"]
+
 
 # ---------------------------------------------------------------------------- scene
 
 
-def _pose(part: str) -> dict:
-    return assets.part_pose(part)
+def _pose(part: str, assembly: str = assets.NAME) -> dict:
+    return assets.part_pose(part, assembly)
 
 
-def arm_unit_cfg(side: str) -> ArticulationCfg:
-    """One arm unit, at its pose in ``lw_v0.xml``, starting in the ``home`` keyframe."""
-    home = assets.home(side)
+def arm_unit_cfg(side: str, assembly: str = assets.NAME) -> ArticulationCfg:
+    """One arm unit, at its pose in ``lw_v0.xml`` (the assembly's scene), starting in the
+    ``home`` keyframe."""
     return ArticulationCfg(
         prim_path="{ENV_REGEX_NS}/" + side,
-        spawn=UsdFileCfg(usd_path=str(assets.usd(side))),
+        spawn=UsdFileCfg(usd_path=str(assets.usd(side, assembly))),
         init_state=ArticulationCfg.InitialStateCfg(
-            **_pose(side), joint_pos=dict(home), joint_vel={".*": 0.0}
+            **_pose(side, assembly), joint_pos=dict(assets.home(side, assembly)), joint_vel={".*": 0.0}
         ),
         actuators={
             "drives": ImplicitActuatorCfg(
-                joint_names_expr=[*ARM_JOINTS[side], *HAND_JOINTS[side]],
+                joint_names_expr=[*ARM_JOINTS[side], *hand_joints(side, assembly)],
                 stiffness=None,
                 damping=None,
             )
         },
     )
+
+
+def _fixed_cfgs(assembly: str = assets.NAME) -> dict:
+    """The top camera and the support of an assembly."""
+    return {
+        "top_camera": ArticulationCfg(
+            prim_path="{ENV_REGEX_NS}/top_camera",
+            spawn=UsdFileCfg(usd_path=str(assets.usd("top_camera", assembly))),
+            init_state=ArticulationCfg.InitialStateCfg(
+                **_pose("top_camera", assembly), joint_pos={}, joint_vel={}
+            ),
+            actuators={},
+        ),
+        "support": AssetBaseCfg(
+            prim_path="{ENV_REGEX_NS}/support",
+            spawn=UsdFileCfg(usd_path=str(assets.usd("support", assembly))),
+            init_state=AssetBaseCfg.InitialStateCfg(**_pose("support", assembly)),
+        ),
+    }
 
 
 @configclass
@@ -127,19 +175,24 @@ class LWv0SceneCfg(InteractiveSceneCfg):
 
     left: ArticulationCfg = arm_unit_cfg("left")
     right: ArticulationCfg = arm_unit_cfg("right")
-    top_camera: ArticulationCfg = ArticulationCfg(
-        prim_path="{ENV_REGEX_NS}/top_camera",
-        spawn=UsdFileCfg(usd_path=str(assets.usd("top_camera"))),
-        init_state=ArticulationCfg.InitialStateCfg(
-            **_pose("top_camera"), joint_pos={}, joint_vel={}
-        ),
-        actuators={},
-    )
-    support: AssetBaseCfg = AssetBaseCfg(
-        prim_path="{ENV_REGEX_NS}/support",
-        spawn=UsdFileCfg(usd_path=str(assets.usd("support"))),
-        init_state=AssetBaseCfg.InitialStateCfg(**_pose("support")),
-    )
+    top_camera: ArticulationCfg = _fixed_cfgs()["top_camera"]
+    support: AssetBaseCfg = _fixed_cfgs()["support"]
+
+
+def scene_cfg(assembly: str = assets.NAME, **options) -> LWv0SceneCfg:
+    """An :class:`LWv0SceneCfg` with the parts of an assembly (``options``: its fields, e.g.
+    ``num_envs``, ``env_spacing``; another name raises ``ValueError``)."""
+    import dataclasses
+
+    assets._check(assembly)
+    if unknown := sorted(set(options) - {f.name for f in dataclasses.fields(LWv0SceneCfg)}):
+        raise ValueError(f"scene_cfg: LWv0SceneCfg has no fields {unknown}")
+    cfg = LWv0SceneCfg(**options)
+    if assembly != assets.NAME:
+        cfg.left, cfg.right = arm_unit_cfg("left", assembly), arm_unit_cfg("right", assembly)
+        fixed = _fixed_cfgs(assembly)
+        cfg.top_camera, cfg.support = fixed["top_camera"], fixed["support"]
+    return cfg
 
 
 # ---------------------------------------------------------------------------- cameras
@@ -169,13 +222,13 @@ hand-eye calibration error. Set it to 0 once the renderer honours the near plane
 
 
 @cache
-def body_path(part: str, body: str) -> str:
+def body_path(part: str, body: str, assembly: str = assets.NAME) -> str:
     """Path of a rigid body below the part's root prim, as written in its USD file, e.g. for
     a contact sensor on the left index fingertip:
     ``f"{{ENV_REGEX_NS}}/left/{body_path('left', 'hand_lh_index_distal')}"``."""
     from pxr import Usd, UsdPhysics
 
-    stage = Usd.Stage.Open(str(assets.usd(part)))
+    stage = assets.open_stage(assets.usd(part, assembly))
     root = stage.GetDefaultPrim()
     found = [
         p
@@ -187,7 +240,7 @@ def body_path(part: str, body: str) -> str:
     return str(found[0].GetPath().MakeRelativePath(root.GetPath()))
 
 
-def camera_cfg(name: str, width: int | None = None, height: int | None = None):
+def camera_cfg(name: str, width: int | None = None, height: int | None = None, assembly: str = assets.NAME):
     """An Isaac Lab camera sensor for one of :data:`CAMERAS`, on its optical body.
 
     Resolution, intrinsics (the ``<camera>`` in LW-v0's files), rate and image types are the
@@ -196,6 +249,7 @@ def camera_cfg(name: str, width: int | None = None, height: int | None = None):
     to it, so the image shows the same view with fewer or more pixels. Another aspect ratio
     is another mode of the real camera, with its own calibration, so it raises
     ``ValueError``. The sensor sits :data:`CAMERA_FORWARD` in front of the optical frame.
+    ``assembly`` is the station's assembly (its cameras are LW-v0's, on bodies of its own files).
     Images are rendered with Newton's Warp renderer. Add it to a scene with e.g.
     ``cfg.scene.top = camera_cfg("top")``.
     """
@@ -204,7 +258,7 @@ def camera_cfg(name: str, width: int | None = None, height: int | None = None):
     from isaaclab_newton.renderers import NewtonWarpRendererCfg
 
     part, body, rate_hz, data = CAMERAS[name]
-    k = assets.camera(part, body)
+    k = assets.camera(part, body, assembly)
     real_width, real_height = k["resolution"]
     if width is None and height is None:
         width, height = real_width, real_height
@@ -220,7 +274,7 @@ def camera_cfg(name: str, width: int | None = None, height: int | None = None):
         )
     sx, sy = width / real_width, height / real_height
     return CameraCfg(
-        prim_path="{ENV_REGEX_NS}/" + part + "/" + body_path(part, body) + "/" + name,
+        prim_path="{ENV_REGEX_NS}/" + part + "/" + body_path(part, body, assembly) + "/" + name,
         update_period=1.0 / rate_hz,
         update_latest_camera_pose=True,
         width=width,
@@ -250,11 +304,11 @@ def camera_cfg(name: str, width: int | None = None, height: int | None = None):
 # ---------------------------------------------------------------------------- palm point
 
 
-def palm_pose_w(robot):
+def palm_pose_w(robot, assembly: str = assets.NAME):
     """World pose of the palm point of an arm unit: position (N, 3), quaternion (N, 4) x, y, z, w.
 
-    ``robot`` is the unit's articulation (``env.scene["left"]``). The orientation is the
-    hand base frame's (see :data:`PALM_OFFSET`).
+    ``robot`` is the unit's articulation (``env.scene["left"]``) in a station of ``assembly``.
+    The orientation is the hand base frame's (see :data:`PALM_OFFSET`, :data:`PALM_OFFSETS`).
     """
     import torch
     from isaaclab.utils.math import quat_apply
@@ -262,23 +316,23 @@ def palm_pose_w(robot):
     side = next(s for s in SIDES if PALM_BODY[s] in robot.body_names)
     body = robot.body_names.index(PALM_BODY[side])
     pose = robot.data.body_link_pose_w.torch[:, body]
-    offset = torch.tensor(PALM_OFFSET, device=pose.device, dtype=pose.dtype).expand(len(pose), 3)
+    offset = torch.tensor(_palm_offset(assembly), device=pose.device, dtype=pose.dtype).expand(len(pose), 3)
     return pose[:, :3] + quat_apply(pose[:, 3:7], offset), pose[:, 3:7]
 
 
 # ---------------------------------------------------------------------------- environment
 
 
-def arm_action_cfg(side: str, *, frame: str = "tcp", **options) -> arm.ArmActionCfg:
+def arm_action_cfg(side: str, *, frame: str = "tcp", assembly: str = assets.NAME, **options) -> arm.ArmActionCfg:
     """An :class:`~linker_sim_isaac.arm.ArmActionCfg` for one arm of LW-v0.
 
     ``options`` are the action's options (``command``, ``interpolation``, ``stream``,
     ``limits``, ``ik_damping``). Pose commands (``command="pose"``) move ``frame``: ``"tcp"``,
     the arm's tool point (the frame the real controller reports), or ``"palm"``, the palm
-    point of the hand (:data:`PALM_OFFSET`). E.g.
+    point of the hand (:data:`PALM_OFFSET`; the assembly's hand's, :data:`PALM_OFFSETS`). E.g.
     ``cfg.actions.left_arm = arm_action_cfg("left", command="pose", frame="palm")``.
     """
-    bodies = {"tcp": (TCP_BODY[side], (0.0, 0.0, 0.0)), "palm": (PALM_BODY[side], PALM_OFFSET)}
+    bodies = {"tcp": (TCP_BODY[side], (0.0, 0.0, 0.0)), "palm": (PALM_BODY[side], _palm_offset(assembly))}
     if frame not in bodies:
         raise ValueError(f"frame must be 'tcp' or 'palm', not {frame!r}")
     body, offset = bodies[frame]
@@ -287,10 +341,11 @@ def arm_action_cfg(side: str, *, frame: str = "tcp", **options) -> arm.ArmAction
     )
 
 
-def hand_action_cfg(side: str, **options) -> hand.HandActionCfg:
-    """A :class:`~linker_sim_isaac.hand.HandActionCfg` for one hand of LW-v0 (``options``: e.g.
+def hand_action_cfg(side: str, assembly: str = assets.NAME, **options) -> hand.HandActionCfg:
+    """A :class:`~linker_sim_isaac.hand.HandActionCfg` for one hand of LW-v0, or of another
+    assembly (``assembly="lw_v0_o30"``: the O30's 20 shafts) (``options``: e.g.
     ``normalized=True``)."""
-    motor = assets.motor(side)
+    motor = assets.motor(side, assembly)
     return hand.HandActionCfg(asset_name=side, joint_names=list(motor["shafts"]), motor=motor, **options)
 
 
@@ -305,9 +360,9 @@ class ActionsCfg:
     right_hand = hand_action_cfg("right")
 
 
-def _joints(side: str) -> SceneEntityCfg:
+def _joints(side: str, assembly: str = assets.NAME) -> SceneEntityCfg:
     return SceneEntityCfg(
-        side, joint_names=[*ARM_JOINTS[side], *HAND_JOINTS[side]], preserve_order=True
+        side, joint_names=[*ARM_JOINTS[side], *hand_joints(side, assembly)], preserve_order=True
     )
 
 
@@ -362,6 +417,35 @@ class LWv0EnvCfg(ManagerBasedRLEnvCfg):
     terminations: TerminationsCfg = TerminationsCfg()
 
 
+def env_cfg(assembly: str = assets.NAME, **scene_options) -> LWv0EnvCfg:
+    """The default environment of the station built from ``assembly``: ``LWv0EnvCfg()`` for
+    LW-v0; for ``lw_v0_o30`` the same with the O30's units, its top camera and support, a
+    ``HandAction`` of 20 shafts per hand (:func:`hand_action_cfg`) and the 27 driven joints of
+    each unit observed (7 arm, then the hand's in its motor's order). ``scene_options`` are
+    fields of the scene (:func:`scene_cfg`), e.g. ``num_envs``.
+
+    The assembly must have LW-v0's time step, solver settings and capacity
+    (``physics.settings``), which the station is simulated with; otherwise ``ValueError``."""
+    assets._check(assembly)
+    cfg = LWv0EnvCfg()
+    if assembly != assets.NAME and physics.settings(assembly) != physics.settings():
+        raise ValueError(f"{assembly}'s time step, solver settings or capacity differ from LW-v0's")
+    cfg.scene = scene_cfg(
+        assembly, **{"num_envs": cfg.scene.num_envs, "env_spacing": cfg.scene.env_spacing, **scene_options}
+    )
+    if assembly != assets.NAME:
+        for side in SIDES:
+            setattr(cfg.actions, f"{side}_hand", hand_action_cfg(side, assembly))
+            for kind in ("pos", "vel"):
+                getattr(cfg.observations.policy, f"{side}_joint_{kind}").params["asset_cfg"] = _joints(side, assembly)
+    return cfg
+
+
+def _lw_v0_o30_env_cfg() -> LWv0EnvCfg:
+    """``env_cfg("lw_v0_o30")``, the entry point of ``Linker-LW-v0-O30``."""
+    return env_cfg("lw_v0_o30")
+
+
 def home_action(env):
     """The action that holds every arm and hand at the home pose.
 
@@ -394,4 +478,10 @@ gym.register(
     entry_point="isaaclab.envs:ManagerBasedRLEnv",
     disable_env_checker=True,
     kwargs={"env_cfg_entry_point": f"{__name__}:LWv0EnvCfg"},
+)
+gym.register(
+    id="Linker-LW-v0-O30",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={"env_cfg_entry_point": f"{__name__}:_lw_v0_o30_env_cfg"},
 )

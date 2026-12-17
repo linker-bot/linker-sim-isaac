@@ -14,14 +14,14 @@ controller, retuned for linker-sim-isaac 2.0.
 Modes (the panel):
 
 - **Whole stool, replay** (opens playing): a recorded run of the controller on this
-  product's physics (linker-sim-isaac 2.0.0; 391 s), shown by posing the robot and parts
+  product's physics (linker-lw-v0 2.0.0; 365 s), shown by posing the robot and parts
   frame by frame, without stepping physics. **Speed** cycles 1x / 2x / 4x / 8x.
 - **Whole stool, live**: the controller assembles the stool on live physics. It succeeds in
-  about 80% of runs (31 of 40 measured) in about 380-460 s of simulated time; nearly all
-  failures are a leg that jams in its socket or tips after its release. The physics runs as
-  fast as the machine allows: 1-1.5x real time on an RTX 4090.
-- **One leg, live** (about 45 s) and **Feet, live** (the four legs placed in their sockets,
-  then the four feet; about 190 s): 20 of 20 runs each.
+  about 80% of runs (33 of 40 measured) in about 370-520 s of simulated time; every failure
+  is a leg that jams, tips after its release, or cannot be aligned within the arm's reach.
+  The physics runs as fast as the machine allows: 1-1.5x real time on an RTX 4090.
+- **One leg, live** (about 45 s, a few up to 150 s) and **Feet, live** (the four legs placed
+  in their sockets, then the four feet; about 185 s): 20 of 20 runs each.
 
 **Start** runs a live mode from the reset scene; **Pause** holds it; **Reset** puts every
 part back. The status line shows what the controller is doing, how many legs and feet are
@@ -96,7 +96,7 @@ def load_archive(path) -> dict[str, bytes]:
             for member in archive.getmembers()
             if member.isfile()
         }
-    expected = {f"{i}.obj.gz" for i in range(9)} | {"collisions.npz", "trial03_replay.npz"}
+    expected = {f"{i}.obj.gz" for i in range(9)} | {"collisions.npz", "whole_replay.npz"}
     if missing := expected - set(files):
         raise RuntimeError(f"{ARCHIVE} lacks {', '.join(sorted(missing))}")
     return files
@@ -115,7 +115,7 @@ def load_parts(files):
 
 
 def load_replay(files) -> dict:
-    with np.load(io.BytesIO(files["trial03_replay.npz"])) as d:
+    with np.load(io.BytesIO(files["whole_replay.npz"])) as d:
         return {k: d[k] for k in d.files}
 
 
@@ -530,7 +530,10 @@ class StoolScene:
         if mode == "replay":
             self.state = "running"
             self.replay_time, self._last = 0.0, time.perf_counter()
-            self.message = "A recorded run on linker-sim-isaac 2.0.0's physics (trial-03, 391 s)."
+            self.message = (
+                "A recorded run on linker-sim-isaac's physics and linker-lw-v0 2.0.0 "
+                f"({float(self.replay['t'][-1]):.0f} s)."
+            )
             self._show(0)
         else:
             self.state = "ready"

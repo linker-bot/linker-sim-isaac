@@ -48,7 +48,7 @@ repository. If you open a new terminal, return to that directory first.
 | --- | --- | --- |
 | Headless simulation | `uv run python examples/first_sim.py` | After 600 steps: `Completed 600 steps; policy observation shape: (16, 52)`. |
 | Manual control | `uv run linker-sim-isaac play` | A workstation and a box appear. Press I or K to move the palm target and watch the arm follow. |
-| Grasp demo | `uv run linker-sim-isaac gallery run ycb-grasp` | Choose an object, press **Drop**, wait for it to settle, then press **Grasp**. The left hand attempts to lift it. |
+| Grasp demo | `uv run linker-sim-isaac gallery run ycb-grasp [--hand o30]` | Choose an object, press **Drop**, wait for it to settle, then press **Grasp**. The left hand (O6, or with `--hand o30` the O30) attempts to lift it. |
 | In-hand rotation demo | `uv run linker-sim-isaac gallery run l30-cylinder-rotation` | Choose a cylinder size and press **Start**. The L30 left hand turns the striped cylinder until it drops or you press **Reset**. |
 | Assembly demo | `uv run linker-sim-isaac gallery run stool-assembly` | A recorded assembly of the stool plays at 4x. Pick a live mode and press **Start** to run the controller on live physics. |
 
@@ -74,10 +74,10 @@ The quick start above uses the current `main` checkout.
 | Component | Version or tag | What it identifies |
 | --- | --- | --- |
 | Simulation code | 2.1.0 code on `main` | The Isaac Lab extension, Python API and CLI. See the [changelog](CHANGELOG.md) and [published releases](https://github.com/linker-bot/linker-sim-isaac/releases). |
-| Robot assets | [linker-sim-assets v1.0.0](https://github.com/linker-bot/linker-sim-assets/tree/v1.0.0) | The `linker-lw-v0` robot files installed with the environment. |
-| Grasp policy | [ycb-grasp-0.3.0](https://github.com/linker-bot/linker-sim-isaac/releases/tag/ycb-grasp-0.3.0) | Policy weights and YCB object data downloaded on first use. |
+| Robot assets | [linker-sim-assets v2.0.0](https://github.com/linker-bot/linker-sim-assets/tree/v2.0.0) | The `linker-lw-v0` robot files installed with the environment: LW-v0 (its O6 on the hand motor `geared-shaft-v2`) and LW-v0 with O30 hands. |
+| Grasp policy | [ycb-grasp-0.4.0](https://github.com/linker-bot/linker-sim-isaac/releases/tag/ycb-grasp-0.4.0) | Policy weights (O6 and O30) and YCB object data downloaded on first use. |
 | In-hand rotation policy | [l30-cylinder-rotation-0.1.0](https://github.com/linker-bot/linker-sim-isaac/releases/tag/l30-cylinder-rotation-0.1.0) | Policy weights, stored grasps and the L30 left bench from linker-sim-assets 1.1.0, downloaded on first use. |
-| Stool assembly | [stool-assembly-0.1.0](https://github.com/linker-bot/linker-sim-isaac/releases/tag/stool-assembly-0.1.0) | The Fabrica stool's meshes and collision shapes and a recorded run, downloaded on first use. |
+| Stool assembly | [stool-assembly-0.2.0](https://github.com/linker-bot/linker-sim-isaac/releases/tag/stool-assembly-0.2.0) | The Fabrica stool's meshes and collision shapes and a recorded run, downloaded on first use. |
 
 For legacy Mirror and Kaleidoscope commands, use [this repository’s v1.0.0 documentation](https://github.com/linker-bot/linker-sim-isaac/tree/v1.0.0#readme).
 That release uses the earlier `linkerbot_sim` package. Port those scripts to

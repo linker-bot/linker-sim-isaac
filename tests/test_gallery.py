@@ -174,3 +174,86 @@ def test_failed_competing_download_does_not_remove_valid_cache(tmp_path, monkeyp
             failed.result(timeout=10)
     assert target.read_bytes() == b"weights"
     assert list(target.parent.iterdir()) == [target]
+
+
+def make_hand_entry(root, name="hands"):
+    """An entry with a hand option: a shared file, and a file per hand."""
+    (root / name).mkdir(parents=True)
+    artifacts = {}
+    for artifact, hand in (("common.bin", None), ("o6.bin", "o6"), ("o30.bin", "o30")):
+        source = root / f"{name}-{artifact}"
+        source.write_bytes(artifact.encode())
+        spec = {"url": source.as_uri(), "sha256": hashlib.sha256(artifact.encode()).hexdigest()}
+        artifacts[artifact] = {**spec, **({"hand": hand} if hand else {})}
+    data = dict(name=name, version="0.1.0", title="Hands", description="d", license="l", linker_sim_isaac=">=0.1.0a1",
+                options={"hand": {"choices": ["o6", "o30"], "default": "o6"}}, artifacts=artifacts)
+    (root / name / "manifest.yaml").write_text(yaml.safe_dump(data))
+    (root / name / "play.py").write_text(
+        "RAN = []\ndef run(artifacts, hand):\n    RAN.append((sorted(artifacts), hand))\n"
+    )
+
+
+def test_an_option_picks_its_artifacts_and_reaches_play(fake_gallery, monkeypatch):
+    """The default hand fetches the shared file and its own; another hand its own instead,
+    and play.run gets the choice; nothing of the other hand is downloaded."""
+    make_hand_entry(fake_gallery)
+    loaded = []
+    load = gallery.load
+    monkeypatch.setattr(gallery, "load", lambda name: loaded.append(load(name)) or loaded[-1])
+    assert gallery.options("hands") == {"hand": "o6"}
+    gallery.run("hands")
+    assert loaded[-1].RAN == [(["common.bin", "o6.bin"], "o6")]
+    assert not gallery.artifact_path("hands", "o30.bin").exists()
+    gallery.run("hands", hand="o30")
+    assert loaded[-1].RAN == [(["common.bin", "o30.bin"], "o30")]
+    with pytest.raises(gallery.GalleryError, match="must be one of"):
+        gallery.run("hands", hand="l30")
+
+
+def test_an_entry_without_options_refuses_one_and_bad_options_are_refused(fake_gallery):
+    make_entry(fake_gallery)
+    with pytest.raises(gallery.GalleryError, match="has no option 'hand'"):
+        gallery.run("demo", hand="o30")
+    with pytest.raises(gallery.GalleryError, match="has no option 'hand'"):
+        gallery.options("demo", hand=None)
+    make_entry(fake_gallery, "listed", options=["hand"])
+    with pytest.raises(gallery.GalleryError, match="options must map"):
+        gallery.manifest("listed")
+    make_entry(fake_gallery, "nodefault", options={"hand": {"choices": ["o6"], "default": "o30"}})
+    with pytest.raises(gallery.GalleryError, match="choices and a default"):
+        gallery.manifest("nodefault")
+    sha = hashlib.sha256(b"weights").hexdigest()
+    make_entry(fake_gallery, "stray", artifacts={"w.bin": {"url": "file:///x", "sha256": sha, "hand": "o30"}})
+    with pytest.raises(gallery.GalleryError, match="not an option's choice"):
+        gallery.manifest("stray")
+
+
+def test_cli_run_passes_the_hand(monkeypatch):
+    ran = []
+    monkeypatch.setattr(gallery, "run", lambda name, **options: ran.append((name, options)))
+    assert cli.main(["gallery", "run", "ycb-grasp", "--hand", "o30"]) == 0
+    assert cli.main(["gallery", "run", "ycb-grasp"]) == 0
+    assert cli.main(["gallery", "run", "ycb-grasp", "--hand", ""]) == 0
+    assert ran == [("ycb-grasp", {"hand": "o30"}), ("ycb-grasp", {}), ("ycb-grasp", {"hand": ""})]
+    with pytest.raises(gallery.GalleryError, match="must be one of"):
+        gallery.options("ycb-grasp", hand="")  # an empty --hand is refused, not the default
+
+
+def test_info_lists_the_options_and_each_artifacts_choice(fake_gallery):
+    make_hand_entry(fake_gallery)
+    lines = gallery.info("hands").splitlines()
+    assert "Option hand: o6, o30 (default o6)" in lines
+    assert {line.split(":")[0].strip(): line.split("(")[-1] for line in lines if "(hand" in line} == {
+        "o6.bin": "hand o6)",
+        "o30.bin": "hand o30)",
+    }
+    assert any(line.startswith("  common.bin: ") and "(hand" not in line for line in lines)
+
+
+def test_ycb_grasp_offers_both_hands_each_with_its_policy_and_objects():
+    data = gallery.manifest("ycb-grasp")
+    assert data["options"]["hand"] == {"choices": ["o6", "o30"], "default": "o6"}
+    by_hand = {}
+    for artifact, spec in data["artifacts"].items():
+        by_hand.setdefault(spec["hand"], set()).add(artifact)
+    assert by_hand == {"o6": {"policy.npz", "objects.npz"}, "o30": {"policy_o30.npz", "objects_o30.npz"}}

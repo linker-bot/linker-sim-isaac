@@ -1,8 +1,10 @@
 """Grasp YCB objects with the left hand (gallery entry ``ycb-grasp``).
 
-``linker-sim-isaac gallery run ycb-grasp`` opens one LW-v0 workstation in the viewer. Pick an
+``linker-sim-isaac gallery run ycb-grasp [--hand o6|o30]`` opens one LW-v0 workstation in the
+viewer, with its O6 hands (``o6``, the default) or with LinkerHand O30 hands (``o30``: the
+station ``lw_v0_o30``), each hand with its own policy and objects (:data:`HANDS`). Pick an
 object in the panel and press **Drop**: it is placed at a random spot in the region of the
-table the policy was trained on (the left half: ``demo/region`` in ``policy.npz``), turned
+table the policy was trained on (the left half: ``demo/region`` in the hand's policy file), turned
 at random about the vertical, in one of its resting poses chosen at random. Once it has come to rest, press **Grasp**: the policy looks at it once (512
 points on its surface, its pose, the robot's state) and corrects a recorded grasp
 demonstration (move and turn the palm's path, offset the six finger shafts); the grasp
@@ -13,12 +15,12 @@ the left hand. **Reset** returns the robot home and clears the table.
 The episode is the one the policy was trained with. Change it and the policy no longer
 sees or does what it learned.
 
-Robot: LW-v0 as shipped. The left arm streams its own path through
+Robot: LW-v0 as shipped, or LW-v0 with O30 hands. The left arm streams its own path through
 ``ArmAction(interpolation=False)`` (60 Hz points within the real controller's limits: the
 xCore SDK's servo mode, as a planned path is deployed on the real arm); the left hand takes
 shaft targets (``HandAction``); the right unit holds its home pose.
 
-Episode (ticks at 60 Hz; the demonstration's phases are in ``policy.npz``):
+Episode (ticks at 60 Hz; the demonstration's phases are in the hand's policy file, ``policy.npz`` or ``policy_o30.npz``):
 
 1. Drop: robot at home; the object in a resting pose, turned by a random yaw, the centre of
    its bounds uniform over the placement region (x0..x1, y0..y1 in the LW-v0 frame; for this
@@ -26,15 +28,18 @@ Episode (ticks at 60 Hz; the demonstration's phases are in ``policy.npz``):
    table, within 8 cm of where it was placed, and quiet for the last 30 ticks (moved < 1 cm/s
    and turned < 0.1 rad/s, from its pose change over 0.1 s); otherwise it is placed again,
    at most twice.
-2. Observation (1,595 values): left arm and hand joint positions normalized to [-1, 1] by
-   their ranges (13), joint velocities (13, rad/s), hand motor shafts normalized (6), object
+2. Observation (1,595 values with the O6, 1,637 with the O30): left arm and hand joint
+   positions normalized to [-1, 1] by their ranges (7 + K; K = the O6's 6 shafts, the O30's
+   20 joints), joint velocities (7 + K, rad/s), hand motor shafts normalized (K), object
    position relative to the demonstration object / 0.1 m (3), object quaternion x, y, z, w
    (4), object velocity (6), palm point pose in the object frame (3 / 0.5 m, 4), the
    demonstration's grasp pose (palm at the start of closing, moved onto the object) in the
    object frame (3 / 0.5 m, 4), then the 512 surface points turned by the object's
    orientation / 0.25 m. The action (12 values in [-1, 1]): palm translation up to 5, 5,
    8 cm (x, y, z), rotation about the demonstration object up to 90 deg per Euler xyz
-   angle, six shaft offsets up to 1 rad.
+   angle, six shaft offsets up to 1 rad. The O30 takes the same six offsets, as the O6's
+   shafts (clipped to the O6's shaft range around its demonstration), mapped onto its 20
+   joints by its demonstration's synergy (20 x 6) and clipped to their ranges.
 3. Plan: the demonstration's palm path is moved onto the object (translated by the object's
    bounds centre minus the demonstration object's position, plus the translation; turned
    by the rotation), both blended in over the approach; each tick's palm pose solved by IK
@@ -81,6 +86,7 @@ from linker_sim_isaac import assets, objects, workstation
 from linker_sim_isaac.arm import project
 
 STATE_DIM = 59
+"""The state's size with the O6 (:func:`state_dim`)."""
 POINTS = 512
 ACTION_SCALE = (0.05, 0.05, 0.08, math.pi / 2, math.pi / 2, math.pi / 2, 1, 1, 1, 1, 1, 1)
 DROP_CLEARANCE = 0.0002
@@ -96,6 +102,13 @@ PLAN_ROTATION_TOLERANCE = 0.01
 PLAN_MAX_STEP = 0.05
 CONTACT_TOLERANCE = 0.01
 JOINT_LIMIT_TOLERANCE = 0.05
+
+HANDS = {
+    "o6": {"assembly": "lw_v0", "env": "Linker-LW-v0", "policy": "policy.npz", "objects": "objects.npz"},
+    "o30": {"assembly": "lw_v0_o30", "env": "Linker-LW-v0-O30", "policy": "policy_o30.npz", "objects": "objects_o30.npz"},
+}
+"""The hands the entry runs with (``--hand``): the station's assembly, its environment and the
+hand's artifacts (its policy is trained on that hand)."""
 
 PARKING = {"origin": (-1.5, -1.5, -20.0), "spacing": 0.6, "columns": 7}
 """Where the objects not on the table wait [m], environment frame: a grid far below it,
@@ -142,7 +155,8 @@ def label(name: str) -> str:
 
 
 def load_policy(path):
-    """The actor network and the demonstration it edits."""
+    """The actor network and the demonstration it edits (its hand's: K = ``demo["hand"]``'s
+    columns)."""
     with np.load(path) as d:
         weights = {k: torch.from_numpy(d[k]) for k in d.files if not k.startswith("demo/")}
         demo = {
@@ -150,9 +164,15 @@ def load_policy(path):
             for k in d.files
             if k.startswith("demo/")
         }
-    actor = Actor()
+    actor = Actor(state_dim(demo["hand"].shape[1]))
     actor.load_state_dict(weights)
     return actor.eval(), demo
+
+
+def state_dim(shafts: int) -> int:
+    """The state's size for a hand of K shafts: arm and hand joint positions (7 + K), their
+    velocities (7 + K), the shafts (K) and 27 object and palm values: 59 (O6), 101 (O30)."""
+    return 2 * (7 + shafts) + shafts + 27
 
 
 # ---------------------------------------------------------------------------- policy
@@ -178,10 +198,11 @@ class PointNet(nn.Module):
 class Actor(nn.Module):
     """Observation -> action: tanh of the mean of the trained Gaussian policy (no sampling)."""
 
-    def __init__(self):
+    def __init__(self, state_dim: int = STATE_DIM):
         super().__init__()
+        self.state_dim = state_dim
         self.pointnet = PointNet()
-        sizes = [STATE_DIM + 128, 1024, 1024, 512, 512]
+        sizes = [state_dim + 128, 1024, 1024, 512, 512]
         layers = []
         for a, b in zip(sizes[:-1], sizes[1:]):
             layers += [nn.Linear(a, b), nn.ELU()]
@@ -189,19 +210,20 @@ class Actor(nn.Module):
 
     @torch.no_grad()
     def forward(self, obs):
-        cloud = obs[:, STATE_DIM:].reshape(len(obs), POINTS, 3)
-        return torch.tanh(self.actor(torch.cat((obs[:, :STATE_DIM], self.pointnet(cloud)), -1)))
+        cloud = obs[:, self.state_dim:].reshape(len(obs), POINTS, 3)
+        return torch.tanh(self.actor(torch.cat((obs[:, : self.state_dim], self.pointnet(cloud)), -1)))
 
 
 # ---------------------------------------------------------------------------- kinematics
 
 
 class LeftArm:
-    """Batched FK/IK of the left arm's palm point (float64), from LW-v0's scene MJCF.
-    Positions are in the environment frame (the arm-base frame of LW-v0)."""
+    """Batched FK/IK of the left arm's palm point (float64), from the station's scene MJCF
+    (``assembly``: LW-v0, or LW-v0 with O30 hands). Positions are in the environment frame
+    (the arm-base frame of LW-v0)."""
 
-    def __init__(self, device):
-        model = mujoco.MjModel.from_xml_path(str(assets.path("lw_v0.xml")))
+    def __init__(self, device, assembly: str = "lw_v0"):
+        model = mujoco.MjModel.from_xml_path(str(assets.path(f"{assembly}.xml", assembly)))
         body = model.body(f"left/{workstation.PALM_BODY['left']}").id
         chain = []
         while body:
@@ -225,7 +247,7 @@ class LeftArm:
         ids = [model.joint(f"left/{name}").id for name in workstation.ARM_JOINTS["left"]]
         self.lower = torch.tensor(model.jnt_range[ids, 0], **f64)
         self.upper = torch.tensor(model.jnt_range[ids, 1], **f64)
-        self.offset = torch.tensor(workstation.PALM_OFFSET, **f64)
+        self.offset = torch.tensor(workstation.PALM_OFFSETS[assembly], **f64)
 
     def forward(self, q, jacobian=False):
         """Palm point position (..., 3) and rotation (..., 3, 3) for joints q (..., 7); with
@@ -312,6 +334,13 @@ class Actions:
     left_hand = workstation.hand_action_cfg("left")
 
 
+def actions(assembly: str = "lw_v0") -> Actions:
+    """The left arm and hand actions of the station of ``assembly``."""
+    cfg = Actions()
+    cfg.left_hand = workstation.hand_action_cfg("left", assembly)
+    return cfg
+
+
 def parking(i: int) -> tuple[float, float, float]:
     x, y, z = PARKING["origin"]
     row, column = divmod(i, PARKING["columns"])
@@ -327,12 +356,13 @@ def merged(parts) -> tuple[np.ndarray, np.ndarray]:
     )
 
 
-def env_cfg(items: list[dict], viewer: bool = True) -> workstation.LWv0EnvCfg:
-    """One LW-v0 environment with the left arm and hand actions, every object parked (each a
-    rigid object ``item_NN`` whose initial pose is its parking spot, so the environment's
-    reset puts it back there), and a contact sensor between the objects and the left hand."""
-    cfg = workstation.LWv0EnvCfg()
-    cfg.actions = Actions()
+def env_cfg(items: list[dict], viewer: bool = True, assembly: str = "lw_v0") -> workstation.LWv0EnvCfg:
+    """One environment of the station of ``assembly`` with the left arm and hand actions, every
+    object parked (each a rigid object ``item_NN`` whose initial pose is its parking spot, so
+    the environment's reset puts it back there), and a contact sensor between the objects and
+    the left hand."""
+    cfg = workstation.env_cfg(assembly)
+    cfg.actions = actions(assembly)
     cfg.scene.num_envs = 1
     for i, o in enumerate(items):  # each its own asset: one view per object
         item = objects.object_cfg(
@@ -345,7 +375,7 @@ def env_cfg(items: list[dict], viewer: bool = True) -> workstation.LWv0EnvCfg:
             visual=merged(o["parts"]),
         )
         setattr(cfg.scene, f"item_{i:02d}", item)
-    model = mujoco.MjModel.from_xml_path(str(assets.path("left.xml")))
+    model = mujoco.MjModel.from_xml_path(str(assets.path("left.xml", assembly)))
     hand = [
         model.body(i).name
         for i in range(1, model.nbody)
@@ -354,7 +384,7 @@ def env_cfg(items: list[dict], viewer: bool = True) -> workstation.LWv0EnvCfg:
     cfg.scene.object_contact = ContactSensorCfg(
         prim_path="{ENV_REGEX_NS}/item_.*",
         filter_prim_paths_expr=[
-            f"{{ENV_REGEX_NS}}/left/{workstation.body_path('left', b)}" for b in hand
+            f"{{ENV_REGEX_NS}}/left/{workstation.body_path('left', b, assembly)}" for b in hand
         ],
         track_friction_forces=True,
     )
@@ -377,7 +407,7 @@ class GraspScene:
     States: ``empty`` -> Drop -> ``settling`` -> ``ready`` -> Grasp -> ``grasping`` ->
     ``done`` (result in :attr:`message`); Reset (or Drop) from any state."""
 
-    def __init__(self, env, items: list[dict], actor, demo: dict):
+    def __init__(self, env, items: list[dict], actor, demo: dict, assembly: str = "lw_v0"):
         self.env, self.items, self.actor, self.demo = env, items, actor, demo
         self.device = env.device
         self.robot = env.scene["left"]
@@ -388,7 +418,7 @@ class GraspScene:
             0
         ]
         hand_ids = self.robot.find_joints(
-            list(workstation.HAND_JOINTS["left"]), preserve_order=True
+            list(workstation.hand_joints("left", assembly)), preserve_order=True
         )[0]
         self.ids = arm_ids + hand_ids
         self.sensor = [self.contact.sensor_names.index(f"item_{i:02d}") for i in range(len(items))]
@@ -404,12 +434,18 @@ class GraspScene:
         self.anchor = torch.tensor(demo["object_pos"], **f64)
         self.region = tuple(float(v) for v in demo["region"])
         self.demo_object_rot = matrix_from_quat(torch.tensor(demo["object_quat"], **f64))
-        self.kin = LeftArm(self.device)
+        self.kin = LeftArm(self.device, assembly)
         self.demo_palm_p, self.demo_palm_r = self.kin.forward(self.demo_q)
         limits = self.robot.data.joint_pos_limits.torch[0, self.ids].double()
         self.lower, self.upper = limits[:, 0], limits[:, 1]
         self.home = self.robot.data.default_joint_pos.torch[0, self.ids].double()[None]
         self.scale = torch.tensor(ACTION_SCALE, **f64)
+        self.synergy = None
+        if self.demo_hand.shape[1] != 6:  # the O6's six shaft offsets, onto the hand's joints
+            self.synergy = torch.tensor(demo["synergy"], **f64)
+            self.demo_hand_o6 = torch.tensor(demo["hand_o6"], **f64)
+            self.o6_lower = torch.tensor(demo["o6_lower"], **f64)
+            self.o6_upper = torch.tensor(demo["o6_upper"], **f64)
         self._zero_velocity = torch.zeros(1, 6, device=self.device)
         self._next_park = 0
         self.speed = 0.0  # simulated seconds per wall-clock second (set by the viewer loop)
@@ -624,7 +660,7 @@ class GraspScene:
             ),
             -1,
         )
-        assert state.shape[1] == STATE_DIM
+        assert state.shape[1] == self.actor.state_dim
         return torch.cat((state.float(), cloud.reshape(1, -1)), -1)
 
     def plan(self, actions):
@@ -656,14 +692,25 @@ class GraspScene:
 
         arm = self.demo_q[: d["lift_start"]][None].clone()
         arm[:, ticks] = q
+        return arm, self.hand_plan(a[:, 6:]), valid
+
+    def hand_plan(self, offsets):
+        """Hand targets (1, T, K) for ticks 0 .. lift_start - 1 from the action's six shaft
+        offsets [rad] (1, 6), blended in while the hand closes. O6: added to its shafts. A hand
+        with a synergy (the O30): clipped as the O6's shafts would be, then mapped onto its
+        joints. Each clipped to its joint's range."""
+        d = self.demo
         all_ticks = torch.arange(d["lift_start"], device=self.device)
         close = _smoothstep((all_ticks - d["close_start"]) / (d["close_end"] - d["close_start"]))
-        hand = (
-            self.demo_hand[all_ticks.clamp(max=d["close_end"])][None]
-            + close[None, :, None] * a[:, None, 6:]
-        )
-        hand = torch.minimum(torch.maximum(hand, self.lower[7:]), self.upper[7:])
-        return arm, hand, valid
+        hand_ticks = all_ticks.clamp(max=d["close_end"])
+        offsets = close[None, :, None] * offsets[:, None]
+        if self.synergy is None:
+            hand = self.demo_hand[hand_ticks][None] + offsets
+        else:
+            base = self.demo_hand_o6[hand_ticks][None]
+            offsets = torch.minimum(torch.maximum(base + offsets, self.o6_lower), self.o6_upper) - base
+            hand = self.demo_hand[hand_ticks][None] + offsets @ self.synergy.T
+        return torch.minimum(torch.maximum(hand, self.lower[7:]), self.upper[7:])
 
     def plan_lift(self, q_now):
         """Joint targets raising the palm point straight up from ``q_now`` with J1-J5 (the
@@ -688,12 +735,12 @@ class GraspScene:
 class Panel:
     """The panel in the viewer: object list, the three buttons, the status."""
 
-    def __init__(self, scene: GraspScene):
-        self.scene, self.choice = scene, 0
+    def __init__(self, scene: GraspScene, hand: str = "o6"):
+        self.scene, self.choice, self.hand = scene, 0, hand
         self.labels = [o["label"] for o in scene.items]
 
     def __call__(self, imgui):
-        if not imgui.collapsing_header("ycb-grasp", imgui.TreeNodeFlags_.default_open.value):
+        if not imgui.collapsing_header(f"ycb-grasp ({self.hand.upper()} hand)", imgui.TreeNodeFlags_.default_open.value):
             return
         s = self.scene
         _, self.choice = imgui.combo("Object", self.choice, self.labels)
@@ -714,19 +761,20 @@ class Panel:
 # ---------------------------------------------------------------------------- entry point
 
 
-def run(artifacts: dict, script=None) -> None:
-    """Open the scene in the viewer; returns when the window is closed. ``script(scene, viz)``,
-    if given, is called before every decision and returns False to close the scene (the
-    tests press the buttons with it)."""
-    items = load_objects(artifacts["objects.npz"])
-    actor, demo = load_policy(artifacts["policy.npz"])
-    cfg = env_cfg(items)
+def run(artifacts: dict, script=None, hand: str = "o6") -> None:
+    """Open the scene in the viewer with ``hand`` (:data:`HANDS`); returns when the window is
+    closed. ``script(scene, viz)``, if given, is called before every decision and returns
+    False to close the scene (the tests press the buttons with it)."""
+    spec = HANDS[hand]
+    items = load_objects(artifacts[spec["objects"]])
+    actor, demo = load_policy(artifacts[spec["policy"]])
+    cfg = env_cfg(items, assembly=spec["assembly"])
     with launch_simulation(cfg, {"headless": False}):
-        env = gym.make("Linker-LW-v0", cfg=cfg).unwrapped
+        env = gym.make(spec["env"], cfg=cfg).unwrapped
         env.reset()
-        scene = GraspScene(env, items, actor.to(env.device), demo)
+        scene = GraspScene(env, items, actor.to(env.device), demo, spec["assembly"])
         viz = env.sim.visualizers[0]
-        viz.register_ui_callback(Panel(scene), position="panel")
+        viz.register_ui_callback(Panel(scene, hand), position="panel")
         clock = paced = (time.perf_counter(), 0)  # (wall time, decisions)
         decisions = 0
         while viz.is_running() and (script is None or script(scene, viz) is not False):

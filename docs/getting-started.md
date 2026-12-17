@@ -78,11 +78,13 @@ uv run linker-sim-isaac play --selftest --out tests/outputs/playground
 ```bash
 uv run linker-sim-isaac gallery list               # the entries
 uv run linker-sim-isaac gallery info ycb-grasp     # what it does, its licences, its files
-uv run linker-sim-isaac gallery run ycb-grasp      # open it
+uv run linker-sim-isaac gallery run ycb-grasp      # open it (O6 hands)
+uv run linker-sim-isaac gallery run ycb-grasp --hand o30   # with LinkerHand O30 hands
 ```
 
-`run` downloads the entry's files (about 12 MB) into `~/.cache/linker-sim-isaac/gallery/`,
-checks them, and opens the scene. Pick one of the 31 held-out YCB objects and press **Drop**.
+`run` downloads the entry's files for the hand (about 12-13 MB) into
+`~/.cache/linker-sim-isaac/gallery/`, checks them, and opens the scene. Pick one of the held-out
+YCB objects (31 with the O6, 33 with the O30) and press **Drop**.
 It lands at a random spot on the left half of the table, in a random resting pose and
 orientation. Once it settles, press **Grasp**.
 The policy uses stored surface points and simulated state to adjust a recorded grasp once.

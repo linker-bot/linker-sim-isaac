@@ -34,6 +34,21 @@ def test_every_object_comes_to_rest_and_both_grasps_hold():
     assert r["reset_state"] == "empty"
 
 
+O30_GRASPS = ("005_tomato_soup_can", "013_apple", "025_mug", "065-c_cups", "077_rubiks_cube", "006_mustard_bottle")
+
+
+def test_with_o30_hands_every_object_comes_to_rest_and_the_grasps_hold():
+    """--hand o30: the station with O30 hands and its own policy; six objects, each dropped 3
+    times at random spots and poses, at least 16 of the 18 drops grasped."""
+    r = report(HERE / "gallery_check.py", "--hand", "o30", "--repeat", "3", *O30_GRASPS)
+    print(r)
+    assert r["hand"] == "o30" and r["objects"] == 33 and r["not_at_rest"] == []
+    assert set(r["grasps"]) == set(O30_GRASPS)
+    held = sum(m.endswith(": grasped.") for messages in r["grasps"].values() for m in messages)
+    assert held >= 16, r["grasps"]  # of 18; the evaluation over the region: >= 95% for each object
+    assert r["reset_state"] == "empty"
+
+
 @pytest.mark.skipif(not os.environ.get("DISPLAY"), reason="needs a display for the viewer")
 def test_buttons_in_the_window(tmp_path):
     r = report(HERE / "gallery_viewer_check.py", tmp_path)
@@ -83,7 +98,7 @@ def test_stool_assembly_one_leg_replay_and_reset():
 def test_stool_assembly_feet_and_whole():
     feet = report(HERE / "stool_gallery_check.py", "--mode", "feet")
     print(feet)
-    assert [run["outcome"] for run in feet["runs"]] == ["whole-seated"]  # 20 of 20 measured
+    assert [run["outcome"] for run in feet["runs"]] == ["whole-seated"]  # 20 of 20 measured (0.2.0)
     whole = report(HERE / "stool_gallery_check.py", "--mode", "whole")
     print(whole)  # about 80% succeed: report the outcome, require only that it ran to one
     assert whole["runs"][0]["outcome"] and whole["runs"][0]["sim_s"] > 30

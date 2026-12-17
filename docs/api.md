@@ -16,9 +16,10 @@ linker-sim-isaac is an Isaac Lab extension: an LW-v0 environment is an ordinary 
 `ManagerBasedRLEnv`, and everything Isaac Lab provides on it (the scene's assets and their
 `data`, the managers, sensors, learners) is Isaac Lab's API, not repeated here. linker-sim-isaac
 promises the names it gives to that environment: the scene entities, the action terms, the
-observation, event and termination terms listed below, and the gym id `Linker-LW-v0`. The
+observation, event and termination terms listed below, and the gym ids `Linker-LW-v0` and
+`Linker-LW-v0-O30` (LW-v0 with O30 hands). The
 names of LW-v0's bodies, joints, sites and cameras are those of its files, which
-linker-sim-assets keeps fixed throughout 1.x.
+linker-sim-assets keeps fixed throughout 2.x.
 
 **Conventions.**
 - Units: metres, radians, seconds, kilograms, newton metres.
@@ -68,6 +69,12 @@ linker-sim-isaac's version, e.g. `"2.0.0"`.
 ## `linker_sim_isaac.workstation`
 
 The LW-v0 scene, its frames, the default environment and the action configurations.
+
+The station can also be built with LinkerHand O30 hands, from linker-sim-assets' assembly
+`lw_v0_o30` (`env_cfg("lw_v0_o30")`, registered as `Linker-LW-v0-O30`): LW-v0's arms, cameras,
+support, poses and physics, an O30 (20 driven joints) in place of each O6. The functions
+below that take `assembly` build either; it defaults to `"lw_v0"`, and LW-v0 is built exactly
+as without it.
 
 ### `LWv0EnvCfg`
 
@@ -130,19 +137,38 @@ with the task's `episode_length_s`. When a termination fires, Isaac Lab resets t
 environment inside the same `env.step()`: the returned observation is the reset one, and
 `terminated` or `truncated` (time limits) is True.
 
-### `arm_action_cfg(side, *, frame="tcp", **options)`
+### `env_cfg(assembly="lw_v0", **scene_options)`
+
+The default environment of the station built from `assembly`: `LWv0EnvCfg()` for LW-v0. For
+`"lw_v0_o30"`, the same environment with the O30 units (`scene_cfg("lw_v0_o30")`), a
+`hand_action_cfg(side, "lw_v0_o30")` per hand (20 shaft targets [rad] each) and the 27 driven
+joints of each unit observed (`ARM_JOINTS[side]`, then `hand_joints(side, "lw_v0_o30")`).
+`scene_options` set fields of the scene, e.g. `num_envs=4`. Raises `ValueError` if the
+assembly's time step or solver settings are not LW-v0's.
+
+### `scene_cfg(assembly="lw_v0", **options)`
+
+An `LWv0SceneCfg` (`options`: its fields, e.g. `num_envs`) with the four parts of `assembly`.
+
+### `arm_action_cfg(side, *, frame="tcp", assembly="lw_v0", **options)`
 
 An `arm.ArmActionCfg` for the arm `side` (`"left"` or `"right"`), with its joints and
 bodies filled in. `options` are the configuration's fields (`command`, `interpolation`,
 `stream`, `limits`, `ik_damping`, and Isaac Lab's `class_type` for a subclass of
 `ArmAction`). For pose commands, `frame` is the commanded frame:
 `"tcp"`, the arm's tool point (what the real controller reports), or `"palm"`, the palm
-point of the hand (`PALM_OFFSET`).
+point of the hand (`PALM_OFFSETS[assembly]`).
 
-### `hand_action_cfg(side, **options)`
+### `hand_action_cfg(side, assembly="lw_v0", **options)`
 
-A `hand.HandActionCfg` for the hand `side`, with its joints and motor filled in; `options`:
-e.g. `normalized=True`.
+A `hand.HandActionCfg` for the hand `side` of `assembly` (the O6's 6 shafts, the O30's 20),
+with its joints and motor filled in; `options`: e.g. `normalized=True`.
+
+### `hand_joints(side, assembly="lw_v0")`
+
+The driven hand joints of a unit, in its motor's shaft order: `HAND_JOINTS[side]` for LW-v0;
+for `"lw_v0_o30"` all 20 joints of the O30 (`hands/o30/motor.yaml`: thumb CMC roll, CMC yaw,
+MCP, IP, then per finger, index to pinky, MCP roll, MCP pitch, PIP, DIP).
 
 ### `home_action(env)`
 
@@ -150,20 +176,22 @@ The action (N, dim) that holds every arm and hand at home. For arms with joint c
 (any stream but `"samples"`) and every hand, converting home angles to normalized hand
 inputs when configured; raises for other arm commands.
 
-### `palm_pose_w(robot)`
+### `palm_pose_w(robot, assembly="lw_v0")`
 
 World pose of an arm unit's palm point: position (N, 3) and quaternion (N, 4).
-`robot` is the unit's articulation, `env.scene["left"]` or `env.scene["right"]`.
+`robot` is the unit's articulation, `env.scene["left"]` or `env.scene["right"]`, in a station
+of `assembly`.
 
-### `camera_cfg(name, width=None, height=None)`
+### `camera_cfg(name, width=None, height=None, assembly="lw_v0")`
 
 An Isaac Lab `CameraCfg` for the camera stream `name` (a key of `CAMERAS`): the real
 camera's resolution, intrinsics, rate and image types, rendered by Newton's Warp renderer.
 `width` and `height` [px], given together, set another image size of the real camera's
 aspect ratio, and the intrinsics are scaled to it; another aspect ratio (or only one of the
-two) raises `ValueError`. Add it to a scene: `cfg.scene.top = camera_cfg("top")`.
+two) raises `ValueError`. Add it to a scene: `cfg.scene.top = camera_cfg("top")`; in a
+station of another assembly, pass it (`camera_cfg("left_rgb", assembly="lw_v0_o30")`).
 
-### `body_path(part, body)`
+### `body_path(part, body, assembly="lw_v0")`
 
 The path of a rigid body below a part's root prim (part: `"left"`, `"right"`,
 `"top_camera"`, `"support"`), for sensors that need a prim path, e.g.
@@ -195,6 +223,11 @@ Side → the hand's base body, which carries the palm point.
 
 The palm point in the `PALM_BODY` frame: (0.055, 0, 0.055) m, the centre of the palm,
 3.5 cm in front of its surface.
+
+### `PALM_OFFSETS`
+
+Assembly → its hand's palm point in the `PALM_BODY` frame: `"lw_v0"`: `PALM_OFFSET`;
+`"lw_v0_o30"`: (0.058, 0, 0.048) m, the O30 palm's centre, 3.5 cm in front of its surface.
 
 ### `CAMERAS`
 
@@ -296,19 +329,28 @@ The servo model keeps each drive's torque this far [N·m] below its cap (1.0).
 
 ## `linker_sim_isaac.hand`
 
-The O6 hand. Its six motors drive through self-locking gears: a shaft moves toward its
-target, as fast as its torque allows, and a load can stop it but never push it back. A
-pushed finger deflects through the transmission's compliance and springs back, and a grasp
-holds without a command. The model (`geared-shaft-v1`, defined in linker-sim-assets'
-README, "Robot controllers") reads its constants from `hands/o6/motor.yaml`.
+The hands. The O6's six motors (and the O30's 20, assembly `lw_v0_o30`) drive through
+self-locking gears: a shaft moves toward its target, as fast as its torque allows, and a load
+can stop it but never push it back. A pushed finger deflects through the transmission's
+compliance and springs back, and a grasp holds without a command. The motor model and its
+constants are the hand's `motor.yaml` (`hands/o6/`, `hands/o30/`; the models are defined in
+linker-sim-assets' documentation, "Hand motor"):
+
+- `geared-shaft-v2` (`HandMotorV2`): the shaft is updated every physics step from that step's
+  measured joint position and speed, fused with the torque guard in one Warp kernel.
+- `geared-shaft-v1` (`HandMotor`): the shaft advances once per decision; kept for robot files
+  that name it.
+
+Either way the torque guard keeps every hand drive 1 N·m within its force limit.
 
 ### `HandActionCfg`
 
 The configuration of a `HandAction` (an Isaac Lab `ActionTermCfg`). Make it with
 `workstation.hand_action_cfg`.
 
-- `joint_names`: the six actuated joints, in `SHAFTS` order.
-- `motor`: the hand's motor constants (`hands/o6/motor.yaml`). Filled in by
+- `joint_names`: the actuated joints, in the motor's shaft order (the O6's six in `SHAFTS`
+  order).
+- `motor`: the hand's motor constants (`hands/o6/motor.yaml`, or the O30's). Filled in by
   `hand_action_cfg`.
 - `normalized`: `False` (default): targets in radians. `True`: in [-1, 1] over each joint's
   range.
@@ -318,15 +360,45 @@ The configuration of a `HandAction` (an Isaac Lab `ActionTermCfg`). Make it with
 The Isaac Lab `ActionTerm` made from a `HandActionCfg`. A non-finite target keeps that
 shaft's previous target; the motor model never moves a shaft outside the joint's range.
 
-- `action_dim`: 6.
-- `raw_actions`: the last command (N, 6).
-- `processed_actions`: the shaft targets in effect (N, 6) [rad], as commanded.
-- `shaft`: the motor shaft positions (N, 6) [rad].
+- `action_dim`: the number of shafts K: 6 (O6), 20 (O30).
+- `raw_actions`: the last command (N, K).
+- `processed_actions`: the shaft targets in effect (N, K) [rad], as commanded.
+- `shaft`: the motor shaft positions (N, K) [rad].
 - `get_state()`, `set_state(state)`: the last command, the targets in effect, the guarded
-  drive targets and the motor's state (shafts, last measured joints, this decision's per-step
-  targets); as on `ArmAction`.
+  drive targets and the motor's state (v2: shafts, shaft speeds, the motor's targets; v1:
+  shafts, last measured joints, this decision's per-step targets); as on `ArmAction`.
 - `process_actions(actions)`, `apply_actions()`, `reset(env_ids=None)`: the `ActionTerm`
   interface.
+
+### `HandMotorV2`
+
+`HandMotorV2(q, kp, lower, upper, motor, physics_dt)`: the motor model `geared-shaft-v2` for
+N hands of K shafts, on any torch device. `q`: the measured joint positions (N, K); `kp`,
+`lower`, `upper`: the joints' drive stiffness and range (K each, the same for every hand);
+`motor`: the motor's constants (`assets.motor`); `physics_dt` [s]. Its state, `shaft`, `speed`
+and `target` (N, K), is float64 and updated in place (mutate it, never rebind it); `request`
+holds the latest drive targets before the guard (float32). Constants outside the model's domain
+(negative, non-finite) raise `ValueError`.
+
+- `decide(target)`: once per decision, the shaft targets (N, K) [rad], clamped into the range;
+  a non-finite value keeps that shaft's target.
+- `step(q, qd, kp, kd, cap, joints, out, margin=arm.TORQUE_GUARD_MARGIN)`: one physics step:
+  advance the shafts and write the guarded drive targets (float32) into `out` (N, K). `q`, `qd`,
+  `kp`, `kd`, `cap` are the articulation's float32 arrays (N, J); `joints` (K, int32) the
+  driven columns. One recorded Warp launch, replayed while the arrays stay the same buffers
+  with the same shapes, strides and types; they are checked (`ValueError`) when it is recorded.
+- `reset(q, rows=slice(None))`: those hands' shafts at `q` clamped into the range, at rest,
+  their targets on the shafts.
+
+### `HandMotor`
+
+`HandMotor(q, kp, lower, upper, motor, steps_per_decision, decision_dt)`: the motor model
+`geared-shaft-v1`.
+
+- `decide(q, target)`: once per decision, advance the shafts toward `target` given the
+  measured `q`; returns the shafts.
+- `step_target()`: the next physics step's drive target (before the guard).
+- `reset(q, rows=slice(None))`: those hands' shafts at `q` clamped into the range.
 
 ### `SHAFTS`
 
@@ -336,6 +408,20 @@ pinky.
 ### `PRESETS`
 
 Shaft targets [rad]: `"open"`, `"close"`, `"pinch"`.
+
+### `O30_CLOSE`
+
+The O30's `"close"` [rad] by joint name without its `lh_`/`rh_` prefix: a power grasp, the
+fingers curled around a cylinder of about 4 cm (MCP pitch 1.0, PIP 1.0, DIP 0.8) and the thumb
+opposed to them (CMC roll 0.5, CMC yaw 1.1, MCP 0.2, IP 0.5). Nothing touches, also on the way
+from `"open"`; the side-roll joints stay at 0 (each finger touches its neighbour beyond about
+2-3 degrees).
+
+### `presets(assembly="lw_v0")`
+
+An assembly's hand presets, name → shaft targets [rad] in its motor's shaft order: `PRESETS`
+for LW-v0; for `"lw_v0_o30"`, `"open"` (the `home` keyframe) and `"close"` (`O30_CLOSE`,
+clamped into the joint ranges).
 
 ### `THUMB_OPPOSE_YAW`
 
@@ -439,6 +525,12 @@ Physics steps per decision (8).
 The solver settings (names as in MJCF `<option>`): `integrator`, `solver`, `iterations`,
 `ls_iterations`, `cone`, `impratio`, `multiccd`.
 
+### `settings(assembly="lw_v0")`
+
+The time step [s] (`timestep`), solver settings (`solver`, as `SOLVER`) and capacity
+(`capacity`) in an assembly's scene file. The constants above are LW-v0's; another assembly
+is built only if its settings are the same.
+
 ### `simulation_cfg(device="cuda:0")`
 
 Isaac Lab's `SimulationCfg` with these settings: MuJoCo-Warp solves the dynamics,
@@ -536,7 +628,9 @@ The policy gallery: pretrained policies and scripted controllers that run on LW-
 linker-sim-assets assemblies. An entry is a folder
 `policy-gallery/<entry>/` of this repository with a `manifest.yaml` (name, version, title, description,
 license, the linker-sim-isaac versions it runs on as `linker_sim_isaac`, and its `artifacts`: file name
-→ `url` and `sha256`) and a `play.py` whose `run(artifacts)` opens the entry's scene.
+→ `url` and `sha256`; optionally `options`: name → `choices` and `default`, e.g. the hand, with an
+artifact for one choice only marked `hand: o30` beside its URL) and a `play.py` whose
+`run(artifacts, **options)` opens the entry's scene.
 An editable install reads the entries from the clone's `policy-gallery/`; a wheel carries
 them inside the package. The weights and data are downloads ([the files](gallery.md#the-files)).
 
@@ -558,18 +652,25 @@ runs on, its files' URLs.
 
 Whether this linker-sim-isaac's version is in the manifest's range.
 
-### `run(name)`
+### `run(name, **options)`
 
-Opens the entry: checks the version range, fetches its artifacts, calls its `play.run`.
-Returns when the window is closed.
+Opens the entry: checks the version range and the options (e.g. `hand="o30"`; the others their
+default), fetches the artifacts they need, calls its `play.run` with them. Returns when the
+window is closed.
+
+### `options(name, **options)`
+
+The entry's options, name → value: each given value checked against its choices
+(`GalleryError` for a value or an option the entry does not have), the others their default.
 
 ### `load(name)`
 
 The entry's `play.py`, loaded as a new module on each call.
 
-### `fetch(name)`
+### `fetch(name, **options)`
 
-The entry's artifacts in the user cache, name → path: downloaded if missing, each checked
+The entry's artifacts for the chosen options in the user cache, name → path (an artifact for
+another choice is skipped): downloaded if missing, each checked
 against its sha256 before it is moved into the cache (a mismatch raises `GalleryError` and
 keeps no file).
 
@@ -590,16 +691,22 @@ with linker-sim-isaac.
 
 ### `NAME`
 
-`"lw_v0"`.
+`"lw_v0"`, the default assembly.
 
-### `root()`
+### `ASSEMBLIES`
 
-The installed `assemblies/lw_v0/` folder.
+The assemblies the station can be built from → the hand on their arms (its folder under
+`hands/`): `{"lw_v0": "o6", "lw_v0_o30": "o30"}`. `lw_v0_o30` needs a `linker-lw-v0` that
+contains it.
 
-### `path(name)`
+### `root(assembly="lw_v0")`
 
-The path of one of LW-v0's files, e.g. `path("lw_v0.xml")`; raises `FileNotFoundError` if
-it has no such file.
+The installed `assemblies/<assembly>/` folder.
+
+### `path(name, assembly="lw_v0")`
+
+The path of one of the assembly's files, e.g. `path("lw_v0.xml")`; raises
+`FileNotFoundError` if it has no such file.
 
 ## Command line
 
@@ -609,4 +716,4 @@ it has no such file.
 | `linker-sim-isaac play [--selftest [--out DIR]]` | The playground: drive LW-v0 by hand; `--selftest` runs a scripted session and reports |
 | `linker-sim-isaac gallery list` | The gallery's entries |
 | `linker-sim-isaac gallery info ENTRY` | An entry's description and licences |
-| `linker-sim-isaac gallery run ENTRY` | Open an entry in the viewer |
+| `linker-sim-isaac gallery run ENTRY [--hand HAND]` | Open an entry in the viewer; `--hand` for an entry with a hand option (`ycb-grasp`: `o6`, `o30`) |

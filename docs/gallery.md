@@ -8,6 +8,7 @@ repository it was trained or developed in; the gallery shows it.
 uv run linker-sim-isaac gallery list               # the entries
 uv run linker-sim-isaac gallery info ycb-grasp     # its description, licences and files
 uv run linker-sim-isaac gallery run ycb-grasp      # open it
+uv run linker-sim-isaac gallery run ycb-grasp --hand o30   # with LinkerHand O30 hands
 ```
 
 `run` checks that the entry is made for this linker-sim-isaac version, downloads its files into
@@ -16,11 +17,12 @@ entry's scene. It returns when you close the window.
 
 ## The files
 
-An entry's weights and data (for `ycb-grasp`: `policy.npz` and `objects.npz`; for
+An entry's weights and data (for `ycb-grasp`: `policy.npz` and `objects.npz`, and with
+`--hand o30` `policy_o30.npz` and `objects_o30.npz`; only the chosen hand's are downloaded; for
 `l30-cylinder-rotation`: `policy.npz`, `grasps.npz` and the robot files `l30_left_bench.tar.gz`;
 for `stool-assembly`: the stool and its recorded run, `fabrica_stool.tar.gz`) are not in the
 repository or the package. Each entry version is a release of this repository named
-`<entry>-<version>` (for example `ycb-grasp-0.3.0`) holding those files; the manifest lists
+`<entry>-<version>` (for example `ycb-grasp-0.4.0`) holding those files; the manifest lists
 their URLs and sha256. A download goes to a temporary file and is moved into the cache only
 when its sha256 matches, so an interrupted or wrong download never replaces a good file.
 
@@ -30,10 +32,14 @@ instead of `~/.cache`); `run` uses them if their sha256 matches.
 
 ## `ycb-grasp`: grasp YCB objects with the left hand
 
-One workstation and a panel:
+One workstation and a panel. `--hand` picks the hand: `o6` (the default; LW-v0 as shipped) or
+`o30` (LW-v0 with LinkerHand O30 hands, the station `lw_v0_o30`). Each hand has its own policy,
+trained on that hand, and its own objects; the panel's title names the hand.
 
-- **Object**: one of 31 objects of the YCB Object and Model Set (cans, boxes, bottles, fruit,
-  ten stacking cups, balls, a mug, a foam brick, a padlock, a Rubik's cube). None of them was
+- **Object**: one of the objects of the YCB Object and Model Set the hand's policy grasps
+  (cans, boxes, bottles, fruit, ten stacking cups, balls, a mug, a foam brick, a Rubik's cube;
+  31 with the O6, which also holds a padlock; 33 with the O30, which also holds the bowl, the
+  sponge and the banana). None of them was
   among the policy's training objects. The [entry manifest](../policy-gallery/ycb-grasp/manifest.yaml)
   reports how the objects and resting poses were selected: each met a 95% grasp-success
   threshold in the training project's evaluation over the drop region below.
@@ -49,9 +55,14 @@ One workstation and a panel:
   if not, why.
 - **Reset**: clears the table and sends the arm home.
 
-Thin and flat objects (cutlery, markers, dice, screwdrivers) and the bowl are not in the
-list because grasps are unreliable. The [GPU regression test](../tests/gpu/test_gallery_gpu.py)
-checks that all 31 objects settle and that the tomato soup can and apple can each be grasped.
+Thin and flat objects (cutlery, markers, dice, screwdrivers) are not in the lists because
+grasps are unreliable. The O30's policy is the stronger: over the drop region it grasps 95.3%
+of training objects and 80.8% of all YCB objects in the training project's deterministic
+evaluation (the O6's: 91.4% and 76.8%, trained and evaluated on the O6's first motor model,
+`geared-shaft-v1`, as its objects were selected). The
+[GPU regression test](../tests/gpu/test_gallery_gpu.py) checks that every object settles with
+either hand, that the O6 grasps the tomato soup can and the apple, and that the O30 grasps in
+at least 16 of 18 drops (six objects, three drops each).
 
 The scene runs at about 0.5-0.8× real time: fastest with the object
 at rest, slower while it settles or is grasped (contacts cost time).
@@ -115,16 +126,17 @@ The panel:
 
 - **Mode**:
   - **Whole stool, replay** (opens playing): a recorded run of the controller on this product's
-    physics (linker-sim-isaac 2.0.0, 391 s of simulated time). It poses the robot and the parts
+    physics (linker-lw-v0 2.0.0, 365 s of simulated time). It poses the robot and the parts
     frame by frame without stepping physics, so **Speed** (1×, 2×, 4×, 8×; it opens at 4×) is
     exact at every level.
-  - **Whole stool, live**: the controller on live physics. It succeeded in 31 of 40 measured
-    runs (24 of 30 in the research repository, 7 of 10 through this entry), in 380-460 s of
-    simulated time. Nearly all failures are a leg that jams in its socket or tips after its
-    release, most often the last two legs: their grasp presses the leg into the palm, so it
+  - **Whole stool, live**: the controller on live physics. It succeeded in 33 of 40 measured
+    runs through this entry (on linker-lw-v0 2.0.0, the O6 on the hand motor geared-shaft-v2;
+    with 1.x's O6, 31 of 40), in 370-520 s of simulated time. Every failure is a leg: one that
+    jams in its socket (3), tips after its release (3) or cannot be aligned within the arm's
+    reach (1), most often the last two legs: their grasp presses the leg into the palm, so it
     cannot centre itself.
-  - **One leg, live** (about 45 s) and **Feet, live** (the four legs placed in their sockets,
-    then the four feet; about 190 s): 20 of 20 runs each.
+  - **One leg, live** (about 45 s; 4 of 20 runs took 110-150 s) and **Feet, live** (the four
+    legs placed in their sockets, then the four feet; about 185 s): 20 of 20 runs each.
 - **Start** runs a live mode from the reset scene, **Pause** holds it, **Reset** puts every part
   back. Changing the mode resets the scene.
 - The status line shows what the controller is doing, how many legs and feet are in place
@@ -138,7 +150,10 @@ How the copy was checked. The research controller ran with every call to the sim
 logged (what it read, every command it gave), for one run of each mode; the entry's
 controller, fed the same readings, gave the same commands to the last bit (1,052, 1,731
 and 6,326 commands). [tests/test_stool_gallery.py](../tests/test_stool_gallery.py) replays
-the One leg run on the CPU in CI. The [GPU check](../tests/gpu/stool_gallery_check.py) runs
+the One leg run on the CPU in CI. One change since: the near feet (`foot_2`, `foot_3`) are
+grasped with the palm turned further (azimuth ±55° instead of ±35°; `NEAR_FOOT_GRASP`), which keeps
+the wrist well inside its joint limits while they go on, so in Feet and the whole stool the
+commands are the research controller's only up to the first near foot's pickup. The [GPU check](../tests/gpu/stool_gallery_check.py) runs
 the modes through the entry's own scene.
 
 **Licences.** The stool's meshes and collision shapes are MIT (Fabrica; the licence is in the

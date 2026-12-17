@@ -142,7 +142,8 @@ angles to normalized inputs when that option is enabled. Non-finite values keep 
 previous shaft target in both input modes; finite normalized values are clipped to [-1, 1].
 
 The O6's motors drive through **self-locking gears**, and so does the model (motor model
-`geared-shaft-v1`): a motor moves toward its target as fast as its torque allows, and a load
+`geared-shaft-v2`, updated every physics step; `geared-shaft-v1` for robot files that name it):
+a motor moves toward its target as fast as its torque allows, and a load
 can stop it but never push it back. A finger pushed by an object deflects a little and
 springs back when the object is gone, and a closed hand keeps its grasp without a command.
 `hand.PRESETS` has the open, closed and pinch targets the playground uses.
@@ -256,10 +257,14 @@ comparing runs across GPUs.
 ## LW-v0's files
 
 The robot's files come from linker-sim-assets, installed with linker-sim-isaac as the data package
-`linker-lw-v0` from its release tag `v1.0.0` (`assemblies/lw_v0/` and its parts, MJCF and
-URDF; `linker_sim_isaac.assets.path("lw_v0.xml")`). linker-sim-assets keeps LW-v0 the same robot
-throughout 1.x: the files' paths, the names of its bodies, joints, sites, cameras and drives, its
-physics, the controllers' constants, and the shape and place of its visual meshes. A 1.x release
-changes nothing that is simulated, so tasks and policies written for LW-v0 keep working. A
-change to LW-v0's physics or geometry comes only as a new robot or as linker-sim-assets 2.0.0,
-adopted in a linker-sim-isaac release of its own.
+`linker-lw-v0` from its release tag `v2.0.0` (`assemblies/lw_v0/` and its parts, and
+`assemblies/lw_v0_o30/`, LW-v0 with O30 hands; MJCF and URDF;
+`linker_sim_isaac.assets.path("lw_v0.xml")`). linker-sim-assets 2.0.0 changed LW-v0's physics
+in one place, the O6: its motor model is `geared-shaft-v2` and its joint limits are softer
+(solimplimit 0.95); a policy trained on 1.x's O6 may grasp differently. linker-sim-assets keeps
+LW-v0 and LW-v0 with O30 hands the same robots throughout 2.x: the files' paths, the names of
+their bodies, joints, sites, cameras and drives, their physics, the controllers' constants, and
+the shape and place of their visual meshes. A 2.x release changes nothing that is simulated, so
+tasks and policies written for them keep working. A change to their physics or geometry comes
+only as a new robot or as linker-sim-assets 3.0.0, adopted in a linker-sim-isaac release of its
+own.

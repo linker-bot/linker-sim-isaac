@@ -7,6 +7,53 @@ version.
 
 ## Unreleased
 
+- **Gallery entry `stool-assembly` 0.2.0:** the recorded run is re-recorded with the current
+  controller on linker-lw-v0 2.0.0 (`whole_replay.npz` in `fabrica_stool.tar.gz`, 365 s; was
+  `trial03_replay.npz` on 1.x's O6), and the quoted rates are measured again on it, with the
+  same numbers of runs: the whole stool 33 of 40 (was 31 of 40), the feet 20 of 20, one leg 20 of
+  20. `tests/gpu/stool_gallery_check.py --record` records a run in the replay's format.
+- **LW-v0's files: `linker-lw-v0` 2.0.0** (linker-sim-assets 2.0.0; `pyproject.toml` pins the tag
+  `v2.0.0`). It changes LW-v0's physics in one place, the O6: the hand motor model
+  `geared-shaft-v2` (shaft inertia 0.15 / 0.09 kg·m²) and softer joint limits (solimplimit 0.95);
+  and it carries LW-v0 with O30 hands (`assemblies/lw_v0_o30/`). A policy trained on 1.x's O6 may
+  grasp differently: evaluate it again.
+- **Gallery entry `ycb-grasp` 0.4.0: choose the hand.** `gallery run ycb-grasp --hand o30` opens
+  LW-v0 with LinkerHand O30 hands and an O30 grasp policy (the O6 policy's recipe, one-step PPO
+  with a PointNet actor, on the O30 with geared-shaft-v2, 2,000 updates; deterministic
+  evaluation over the drop region: 95.3% of training objects, 80.8% of all YCB objects), with the
+  33 YCB objects it grasps in at least 95% of trials there; `--hand o6` (the default) is 0.3.0's
+  policy and objects, trained, evaluated (91.4% and 76.8%) and selected on the O6's first motor
+  model, geared-shaft-v1. The O30's six hand offsets are the O6's shafts, mapped onto its 20
+  joints by its demonstration's synergy. The gallery has entry options: a manifest's `options`
+  (choices and a default) and artifacts for one choice only; `gallery.run`/`fetch` take them and
+  fetch only the chosen hand's files (`gallery.options`); `gallery run` takes `--hand`.
+- **Gallery entry `stool-assembly`: the near feet (`foot_2`, `foot_3`) are grasped with the palm
+  turned to azimuth ±55° (`NEAR_FOOT_GRASP`, −55° on the left arm, mirrored for the right; was ±35°
+  with roll 12°, now the other feet's roll 25°).**
+  During their insert the wrist had come within 0.004 rad of its joint limits (J6/J7 octagon), and
+  a foot that pivoted in the hand on the leg's rim then had no reachable correction (`insert-ik`);
+  it now keeps 0.35-0.66 rad. Feet live on MuJoCo from 10 start offsets: 8/10 -> 10/10 with v1
+  files and 8/10 -> 10/10 with geared-shaft-v2 files. Here: feet 10 of 10 runs with v2 files
+  and 10 of 10 with v1 files, whole 9 of 10 with v2 files (the failure a leg, before any foot). The released recorded run is the earlier
+  controller's; it still replays.
+- **Hand motor `geared-shaft-v2`** for every hand whose `motor.yaml` names it (linker-sim-assets
+  from this release on: the O6 and the O30): the shaft is updated every physics step from the
+  measured joint position and speed, with an optional `shaft_inertia`, fused with the torque
+  guard in one Warp kernel (`hand.HandMotorV2`; float64 state). A finger closing on a stop no
+  longer jams far beyond its torque budget, and a loaded finger no longer coasts on. Robot files
+  that name `geared-shaft-v1` still run it (`hand.HandMotor`). `HandAction.get_state()` holds
+  the v2 motor's shafts, speeds and targets. `tests/data/drive_reference.npz` is re-recorded
+  with v2 (`tests/gpu/record_drive_reference.py`).
+- **LW-v0 with O30 hands** (linker-sim-assets' assembly `lw_v0_o30`; needs a `linker-lw-v0`
+  that contains it): `workstation.env_cfg("lw_v0_o30")`, registered as `Linker-LW-v0-O30`,
+  builds the station with a LinkerHand O30 (20 driven joints) on each arm, the same arms,
+  cameras, support, poses and physics. Each hand is a `HandAction` of 20 shafts with the
+  motor `hands/o30/motor.yaml` names (`geared-shaft-v2` from linker-sim-assets' O30 on; a speed
+  limit per shaft) and the torque guard on every drive. `hand.presets("lw_v0_o30")` has its "open" (its home) and "close" (a power
+  grasp, `hand.O30_CLOSE`). `assets`, `physics` and `workstation` take an `assembly` argument
+  (default `"lw_v0"`, built as before); the O30's USD files convert into `<key>/lw_v0_o30/` of
+  the cache.
+
 ## 2.1.0 (2026-12-02)
 
 - **Gallery entry `l30-cylinder-rotation` 0.1.0**: rotate a cylinder in the L30 left hand.

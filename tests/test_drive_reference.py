@@ -2,7 +2,8 @@
 
 ``tests/data/drive_reference.npz`` was recorded on the GPU in the LW-v0 environment
 (2 environments, 6 s, both arms and hands) with this repository's ``ArmAction`` and
-``HandAction`` (LW-v0 0.6.0, hand motor ``geared-shaft-v1``). The script: arm
+``HandAction`` (``tests/gpu/record_drive_reference.py``; hand motor ``geared-shaft-v2``,
+``hand_motor_model`` in the file; the O6's joints with solimplimit 0.95). The script: arm
 joints following sinusoids near home as Hermite points with velocities, then a 0.1 rad step
 of J1 that drives the PD torque into the arm's torque guard; the hands closing (the thumb
 loads against the index finger), opening, pinching, opposing the thumb, then closing again
@@ -21,7 +22,7 @@ import pytest
 import torch
 
 from linker_sim_isaac import arm, assets
-from linker_sim_isaac.hand import HandMotor
+from linker_sim_isaac.hand import HandMotor, HandMotorV2
 
 REFERENCE = np.load(Path(__file__).with_name("data") / "drive_reference.npz")
 SIDES = ("left", "right")
@@ -68,24 +69,49 @@ def test_servo_model_reproduces_the_arm_targets(side):
     assert ref(side, "arm_guard").any(), "the reference must exercise the torque guard"
 
 
+V2 = assets.motor("left")["model"] == "geared-shaft-v2"
+needs_v2 = pytest.mark.skipif(not V2, reason="the installed linker-lw-v0's O6 motor is not geared-shaft-v2")
+REPLAY_ATOL = 1e-6
+"""How far [rad] the CPU replay's float32 drive targets may be from the GPU's recording. The GPU
+rounds float64 arithmetic its own way (fused multiply-adds), and a last-bit difference can flip a
+float32 target by one unit in the last place (1.2e-7 rad near 1.6 rad) or a self-locking
+decision by one step. Measured: 0 (x86_64 CPU against an RTX 4090)."""
+
+
+@needs_v2
+def test_the_reference_is_the_motor_lw_v0_runs():
+    assert str(REFERENCE["hand_motor_model"]) == assets.motor("left")["model"] == "geared-shaft-v2"
+
+
+@needs_v2
 @pytest.mark.parametrize("side", SIDES)
 def test_hand_motor_reproduces_the_hand_requests(side):
-    commands, q_at_decision = ref(side, "hand_command"), ref(side, "hand_q_at_decision")
-    expected = ref(side, "hand_request")
-    motor = HandMotor(
-        ref(side, "hand_q")[:, 0],
-        REFERENCE["hand_kp"],
-        REFERENCE["hand_lower"],
-        REFERENCE["hand_upper"],
-        assets.motor(side),
-        steps_per_decision=STEPS,
-        decision_dt=DECISION_DT,
+    """The recorded commands and measured joint states through HandMotorV2 on the CPU (the
+    kernel fused with the guard, its launch recorded once on fixed buffers and replayed every
+    step): the drive targets before and after the guard are the recorded ones, to
+    :data:`REPLAY_ATOL`."""
+    commands = ref(side, "hand_command")
+    steps = REFERENCE[f"{side}/hand_q"].shape[1]
+    motor = HandMotorV2(
+        ref(side, "hand_q")[:, 0], REFERENCE["hand_kp"], REFERENCE["hand_lower"], REFERENCE["hand_upper"],
+        assets.motor(side), physics_dt=1 / int(REFERENCE["physics_hz"]),
     )
-    targets = []
-    for k in range(commands.shape[1]):
-        motor.decide(q_at_decision[:, k], commands[:, k])
-        targets += [motor.step_target() for _ in range(STEPS)]
-    torch.testing.assert_close(torch.stack(targets, 1), expected, rtol=0, atol=0)
+    kp, kd, cap = (torch.from_numpy(REFERENCE[f"hand_{k}"]).expand(2, 6).contiguous() for k in ("kp", "kd", "cap"))
+    joints, out = torch.arange(6, dtype=torch.int32), torch.zeros(2, 6)
+    q, qd = torch.zeros(2, 6), torch.zeros(2, 6)  # the engine's buffers: fixed, rewritten every step
+    requests, targets, launches = [], [], set()
+    for t in range(steps):
+        if t % STEPS == 0:
+            motor.decide(commands[:, t // STEPS])
+        q.copy_(ref(side, "hand_q")[:, t])
+        qd.copy_(ref(side, "hand_qd")[:, t])
+        motor.step(q, qd, kp, kd, cap, joints, out)
+        launches.add(id(motor._launch))
+        requests.append(motor.request.clone())
+        targets.append(out.clone())
+    assert len(launches) == 1  # recorded once, replayed every step
+    for name, got in (("hand_request", requests), ("hand_target", targets)):
+        torch.testing.assert_close(torch.stack(got, 1), ref(side, name), rtol=0, atol=REPLAY_ATOL)
 
 
 @pytest.mark.parametrize("side", SIDES)
@@ -122,3 +148,56 @@ def test_reference_gains_are_lw_v0s():
         np.testing.assert_allclose(REFERENCE[f"{part}_kp"], kp, rtol=1e-6)
         np.testing.assert_allclose(REFERENCE[f"{part}_kd"], kd, rtol=1e-6)
         np.testing.assert_allclose(REFERENCE[f"{part}_cap"], cap, rtol=1e-6)
+
+
+# ---------------------------------------------------------------- geared-shaft-v1
+
+V1 = np.load(Path(__file__).with_name("data") / "drive_reference_v1.npz")
+"""The reference recorded with the hand motor ``geared-shaft-v1`` (LW-v0 0.6.0 / linker-lw-v0
+1.0.0, whose ``hands/o6/motor.yaml`` is ``data/o6_motor_v1.yaml``), the same script: robot
+files that name v1 still run it."""
+
+
+@pytest.fixture
+def v1_motor(monkeypatch):
+    """LW-v0's hand motor read from linker-lw-v0 1.0.0's motor.yaml (geared-shaft-v1)."""
+    import yaml
+
+    data = yaml.safe_load((Path(__file__).with_name("data") / "o6_motor_v1.yaml").read_text())
+    real = assets._data
+    monkeypatch.setattr(assets, "_data", lambda name: data if name == "hands/o6/motor.yaml" else real(name))
+    assets.motor.cache_clear()
+    yield assets.motor
+    assets.motor.cache_clear()
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_v1_hand_motor_reproduces_the_v1_hand_requests(side, v1_motor):
+    motor_constants = v1_motor(side)
+    assert motor_constants["model"] == "geared-shaft-v1" and "shaft_inertia" not in motor_constants
+    commands = torch.from_numpy(V1[f"{side}/hand_command"])
+    q_at_decision = torch.from_numpy(V1[f"{side}/hand_q_at_decision"])
+    motor = HandMotor(
+        torch.from_numpy(V1[f"{side}/hand_q"])[:, 0], V1["hand_kp"], V1["hand_lower"], V1["hand_upper"],
+        motor_constants, steps_per_decision=STEPS, decision_dt=DECISION_DT,
+    )
+    targets = []
+    for k in range(commands.shape[1]):
+        motor.decide(q_at_decision[:, k], commands[:, k])
+        targets += [motor.step_target() for _ in range(STEPS)]
+    torch.testing.assert_close(torch.stack(targets, 1), torch.from_numpy(V1[f"{side}/hand_request"]), rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_torque_guard_reproduces_the_v1_hand_targets(side):
+    kp, kd, cap = (torch.from_numpy(V1[f"hand_{k}"]).expand(2, 6).contiguous() for k in ("kp", "kd", "cap"))
+    q, qd, requested, expected = (torch.from_numpy(V1[f"{side}/hand_{k}"]) for k in ("q", "qd", "request", "target"))
+    joints = torch.arange(6, dtype=torch.int32)
+    targets = torch.stack(
+        [
+            arm.torque_guard(requested[:, t].contiguous(), q[:, t].contiguous(), qd[:, t].contiguous(), kp, kd, cap, joints)
+            for t in range(q.shape[1])
+        ],
+        1,
+    )
+    torch.testing.assert_close(targets, expected, rtol=0, atol=0)

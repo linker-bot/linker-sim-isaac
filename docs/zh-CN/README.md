@@ -24,7 +24,7 @@ cd linker-sim-isaac
 
 如果安装程序刚装好 uv，在当前终端运行 `source ~/.local/bin/env`。以下命令从克隆的仓库根目录执行；如果另开终端，请先回到这个目录。
 
-LW-v0 的机器人模型文件随安装一起装好：来自 [linker-sim-assets](https://github.com/linker-bot/linker-sim-assets) 的软件包 `linker-lw-v0`，版本标签 `v1.0.0`。
+LW-v0 的机器人模型文件随安装一起装好：来自 [linker-sim-assets](https://github.com/linker-bot/linker-sim-assets) 的软件包 `linker-lw-v0`，版本标签 `v2.0.0`（包含 LW-v0 与配 O30 灵巧手的 LW-v0；O6 使用手部电机模型 `geared-shaft-v2`）。
 
 ## 2. 检查
 
@@ -77,21 +77,22 @@ Playground 和 gallery 的窗口都需要可用的图形显示环境。`uv run l
 
 ## 4. Gallery：预训练策略
 
-策略权重和物体数据不在仓库里：`run` 第一次运行时从本仓库的 release（如 `ycb-grasp-0.3.0`）下载，校验 sha256 后放入缓存。离线机器上手动放置文件的方法见 [gallery](../gallery.md#the-files)。
+策略权重和物体数据不在仓库里：`run` 第一次运行时从本仓库的 release（如 `ycb-grasp-0.4.0`）下载，校验 sha256 后放入缓存。离线机器上手动放置文件的方法见 [gallery](../gallery.md#the-files)。
 
 ```bash
 uv run linker-sim-isaac gallery list               # 所有条目
 uv run linker-sim-isaac gallery info ycb-grasp     # 说明、许可证和文件
 uv run linker-sim-isaac gallery run ycb-grasp      # 打开
+uv run linker-sim-isaac gallery run ycb-grasp --hand o30   # 换成 LinkerHand O30 灵巧手
 ```
 
-`run` 把条目的文件（约 12 MB）下载到 `~/.cache/linker-sim-isaac/gallery/`，校验后打开工作站和控制面板。从 31 个训练时未见过的 YCB 物体中选择一个，按 **Drop** 将它放到桌面左侧的随机位置，静置姿态和朝向随机。入选物体及其静置姿态在训练项目指定区域的评测中达到了 95% 的抓取成功率门槛。
+`run` 把所选手的文件（约 12-13 MB）下载到 `~/.cache/linker-sim-isaac/gallery/`，校验后打开工作站和控制面板。从训练时未见过的 YCB 物体中选择一个（O6 手 31 个，O30 手 33 个），按 **Drop** 将它放到桌面左侧的随机位置，静置姿态和朝向随机。入选物体及其静置姿态在训练项目指定区域、用该手策略的评测中达到了 95% 的抓取成功率门槛。
 
 等物体静止后按 **Grasp**。策略读取物体文件中的 512 个表面点，以及仿真的物体、机器人状态和示教抓取位姿，一次性修正示教轨迹。左手随后沿轨迹尝试抓取、抬升 15 cm 并保持 2 秒。状态行显示结果，**Reset** 清空桌面。策略权重仅供非商业研究使用，许可证见 `gallery info ycb-grasp`。详见 [Gallery 的操作与评测说明](../gallery.md)。
 
 `uv run linker-sim-isaac gallery run l30-cylinder-rotation` 打开 linker-sim-assets 的 L30 左手台架：L30 左手掌心朝上平放在 LW-v0 工作台中央，上方是 LW-v0 的顶部相机。选择圆柱尺寸（0.8× 到 1.3×，直径 3.2 到 5.2 cm）后按 **Start**，圆柱按策略保存的抓取姿态放入手中，策略绕竖直轴转动它，直到圆柱掉落或按下 **Reset**。圆柱带有条纹外观，便于看清转动。该策略是在仿真中训练的手内旋转教师策略（HORA），需要读取仿真中的特权信息，因此只能在仿真中运行。权重、抓取数据和机器人文件均为 Apache-2.0 许可。
 
-`uv run linker-sim-isaac gallery run stool-assembly` 打开 Fabrica 圆凳装配：桌上是放大 2.5 倍的凳子九个零件（凳面朝下、四条腿、四个脚端件），双臂和 O6 手先把四条腿插进凳面的孔，再把脚端件装到每条腿的末端。凳子模型是 Yunsheng Tian 等人 Fabrica 项目的 `stool_circular`（MIT 许可，github.com/yunshengtian/Fabrica）。控制器是脚本控制器而非学习得到的策略：每个控制周期读取仿真真值（零件和掌心位姿、接触）修正手臂轨迹，只适用于一种固定的零件摆放。默认模式回放本版本物理下录制的一次完整装配（以 4 倍速打开，可切换 1×–8×）；也可以选实时模式按 **Start** 在实时物理中运行：整凳成功率约 80%（实测 40 次中 31 次），单腿和装脚模式各 20 次全部成功。实时模式按机器能力全速运行，在 RTX 4090 上约为实时的 1 到 1.5 倍。
+`uv run linker-sim-isaac gallery run stool-assembly` 打开 Fabrica 圆凳装配：桌上是放大 2.5 倍的凳子九个零件（凳面朝下、四条腿、四个脚端件），双臂和 O6 手先把四条腿插进凳面的孔，再把脚端件装到每条腿的末端。凳子模型是 Yunsheng Tian 等人 Fabrica 项目的 `stool_circular`（MIT 许可，github.com/yunshengtian/Fabrica）。控制器是脚本控制器而非学习得到的策略：每个控制周期读取仿真真值（零件和掌心位姿、接触）修正手臂轨迹，只适用于一种固定的零件摆放。默认模式回放本版本物理下录制的一次完整装配（以 4 倍速打开，可切换 1×–8×）；也可以选实时模式按 **Start** 在实时物理中运行：整凳成功率约 80%（实测 40 次中 33 次），单腿和装脚模式各 20 次全部成功。实时模式按机器能力全速运行，在 RTX 4090 上约为实时的 1 到 1.5 倍。
 
 ## 5. 任务模板
 
