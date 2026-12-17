@@ -16,7 +16,7 @@ version.
   `v2.0.0`). It changes LW-v0's physics in one place, the O6: the hand motor model
   `geared-shaft-v2` (shaft inertia 0.15 / 0.09 kg·m²) and softer joint limits (solimplimit 0.95);
   and it carries LW-v0 with O30 hands (`assemblies/lw_v0_o30/`). A policy trained on 1.x's O6 may
-  grasp differently: evaluate it again. (`uv.lock` is re-locked once the tag exists.)
+  grasp differently: evaluate it again.
 - **Gallery entry `ycb-grasp` 0.4.0: choose the hand.** `gallery run ycb-grasp --hand o30` opens
   LW-v0 with LinkerHand O30 hands and an O30 grasp policy (the O6 policy's recipe, one-step PPO
   with a PointNet actor, on the O30 with geared-shaft-v2, 2,000 updates; deterministic
