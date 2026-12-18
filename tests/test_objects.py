@@ -78,10 +78,10 @@ def test_newton_imports_what_the_file_says():
     m = objects.MATERIAL
     assert np.allclose(model.shape_material_mu.numpy(), m["friction"])
     assert np.allclose(model.shape_material_mu_torsional.numpy(), m["torsional_friction"])
-    assert np.allclose(model.shape_material_mu_rolling.numpy(), m["rolling_friction"])
     assert np.allclose(model.shape_gap.numpy(), m["gap"])
     assert np.allclose(model.shape_margin.numpy(), m["margin"])
-    assert (model.mujoco.condim.numpy() == m["condim"]).all()
+    condim_4 = newton.ShapeFrictionMode.SLIDING_TORSIONAL  # sliding and torsional friction
+    assert (model.shape_material_friction_mode.numpy() == condim_4).all()
     assert np.allclose(model.mujoco.solref.numpy(), m["solref"])
     assert np.allclose(model.mujoco.geom_solimp.numpy(), m["solimp"])
     assert (model.mujoco.solref_mode.numpy() == SOLREF_MODE_RAW).all()  # used as written
@@ -152,7 +152,8 @@ def test_fixed_object_is_a_static_collider():
     assert model.body_count == 0 and model.shape_count == 1
     assert model.shape_body.numpy()[0] == -1
     assert np.allclose(model.shape_material_mu.numpy(), objects.MATERIAL["friction"])
-    assert (model.mujoco.condim.numpy() == objects.MATERIAL["condim"]).all()
+    condim_4 = newton.ShapeFrictionMode.SLIDING_TORSIONAL
+    assert (model.shape_material_friction_mode.numpy() == condim_4).all()
     with pytest.raises(ValueError, match="fixed object"):
         objects.write_usd(parts, None, (0, 0, 0), np.eye(3) * 1e-3)
 

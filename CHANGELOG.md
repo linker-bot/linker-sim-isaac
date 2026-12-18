@@ -17,6 +17,12 @@ version.
   with. LW-v0 behaves as before: the drives follow the recorded reference as closely as on 3.17,
   the home pose holds, the cameras' images are the same, and the gallery entries' checks pass; 64 and 1,024 environments of the station with O30
   hands step 14 % and 9 % faster.
+- **Object surfaces no longer author a rolling friction coefficient** (`objects.write_usd`).
+  Newton 1.9 and later read an authored coefficient as "this surface has rolling friction", so
+  the objects became condim 6 in Newton; condim 4, as `MATERIAL` says, has none. Contacts were
+  unchanged (a zero rolling coefficient drops the rows). Object files cached by earlier versions
+  are written again (their names include the file format).
+
 - **Gallery entry `stool-assembly` 0.2.0:** the recorded run is re-recorded with the current
   controller on linker-lw-v0 2.0.0 (`whole_replay.npz` in `fabrica_stool.tar.gz`, 365 s; was
   `trial03_replay.npz` on 1.x's O6), and the quoted rates are measured again on it, with the

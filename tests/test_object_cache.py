@@ -59,3 +59,8 @@ def test_failed_conversion_leaves_no_partial_file(parts, monkeypatch, tmp_path, 
         objects.write_usd(parts, 0.1)
     assert list(tmp_path.iterdir()) == []
 
+
+def test_files_of_an_earlier_format_are_not_reused(parts, monkeypatch):
+    path = objects.write_usd(parts, 0.1)
+    monkeypatch.setattr(objects, "_FORMAT", objects._FORMAT + 1)
+    assert objects.write_usd(parts, 0.1) != path
