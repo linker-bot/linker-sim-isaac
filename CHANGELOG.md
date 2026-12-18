@@ -11,18 +11,20 @@ version.
   that updates Newton to MuJoCo 4.2: newton-physics/newton#6147; was 1.8.0), Warp 1.20.1 (was
   1.17.0) and mujoco-usd-converter 0.11.0 (was 0.9.1). `pyproject.toml` overrides Isaac Lab 3.0's
   Newton and Warp pins and the converter's MuJoCo bound; the task template repeats the overrides.
-  Isaac Lab 3.0 runs on it with three more patches (`linker_sim_isaac.engine`): the soft contact
-  margin argument, Newton 1.6's contact force requests, and contact sensors, whose forces Newton
-  now computes only when a step asks for them; and the tiled camera the Newton Warp renderer draws
-  with. LW-v0 behaves as before: the drives follow the recorded reference as closely as on 3.17,
-  the home pose holds, the cameras' images are the same, and the gallery entries' checks pass; 64 and 1,024 environments of the station with O30
-  hands step 14 % and 9 % faster.
+  Isaac Lab 3.0 runs on it with four more patches (`linker_sim_isaac.engine`): the soft contact
+  margin argument; Newton 1.6's contact force requests; contact sensors, whose forces Newton now
+  computes only when a step asks for them (supported with Newton's collision pipeline, as LW-v0
+  runs); and the tiled camera the Newton Warp renderer draws with. LW-v0 behaves as before: the
+  drives follow the recorded reference as closely as on 3.17, the home pose holds, the cameras'
+  images are the same, and the gallery entries' checks pass; 64 and 1,024 environments of the
+  station with O30 hands step 14 % and 9 % faster.
+- **`doctor` checks a package pinned to a git revision against the revision it was installed
+  from** (Newton now, linker-lw-v0 as before); a version number alone said nothing for those.
 - **Object surfaces no longer author a rolling friction coefficient** (`objects.write_usd`).
   Newton 1.9 and later read an authored coefficient as "this surface has rolling friction", so
   the objects became condim 6 in Newton; condim 4, as `MATERIAL` says, has none. Contacts were
   unchanged (a zero rolling coefficient drops the rows). Object files cached by earlier versions
   are written again (their names include the file format).
-
 - **Gallery entry `stool-assembly` 0.2.0:** the recorded run is re-recorded with the current
   controller on linker-lw-v0 2.0.0 (`whole_replay.npz` in `fabrica_stool.tar.gz`, 365 s; was
   `trial03_replay.npz` on 1.x's O6), and the quoted rates are measured again on it, with the

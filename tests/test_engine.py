@@ -1,5 +1,6 @@
 """Engine pins and compatibility patches (CPU)."""
 
+import json
 import subprocess
 import sys
 import types
@@ -70,6 +71,57 @@ def test_patches_accept_isaac_labs_contact_arguments():
         "print(c.force, c.rigid_contact_max, p.soft_contact_gap)"
     )
     assert out == "None 8 0.02"
+
+
+def test_tiled_camera_takes_newton_1_8s_layouts():
+    """The old camera's ray helpers make rays on the model's device, and its update hands Newton
+    1.8's layouts (one camera per world) to SensorCamera in the new ones."""
+    out = run(
+        "import linker_sim_isaac; linker_sim_isaac.bootstrap();"
+        "import newton, newton.sensors as s, warp as wp;"
+        "b = newton.ModelBuilder(); b.add_body(mass=1.0); m = b.finalize(device='cpu');"
+        "cam = s.SensorTiledCamera(m); seen = {};"
+        "s.SensorCamera.update = lambda self, state, t, r, **k:"
+        " seen.update(t=t.shape, r=r.shape, **{n: a.shape for n, a in k.items()});"
+        "rays = cam.utils.compute_camera_rays_pinhole_opencv(4, 3, 2.0, 2.0, 2.0, 1.5);"
+        "old_rays = wp.zeros((1, 3, 4, 2), dtype=wp.vec3f, device='cpu');"
+        "image = wp.zeros((1, 1, 3, 4), dtype=wp.uint32, device='cpu');"
+        "transforms = wp.zeros((1, 1), dtype=wp.transformf, device='cpu');"
+        "cam.update(None, transforms, old_rays, color_image=image, kernel_block_dim=64);"
+        "print(rays.device, rays.shape, seen)"
+    )
+    assert out == "cpu (3, 4, 1, 2) {'t': (1,), 'r': (3, 4, 1, 2), 'color_image': (1, 3, 4)}"
+
+
+def test_a_git_pin_is_checked_against_the_installed_revision(monkeypatch):
+    """A package pinned to a git revision passes only when installed from that revision."""
+
+    class Dist:
+        version = "1.0"
+
+        def __init__(self, direct: dict):
+            self.direct = direct
+
+        def read_text(self, name: str) -> str:
+            return json.dumps(self.direct)
+
+    def git(commit: str, requested: str) -> Dist:
+        vcs = {"vcs": "git", "commit_id": commit, "requested_revision": requested}
+        return Dist({"url": "https://example.org/r", "vcs_info": vcs})
+
+    installed = {
+        "tag": git("abc123", "v1"),
+        "commit": git("abc123", "abc123"),
+        "moved": git("def456", "def456"),
+        "wheel": Dist({}),
+    }
+    revisions = {"tag": "v1", "commit": "abc123", "moved": "abc123", "wheel": "abc123"}
+    pins = [f"{name} @ git+https://example.org/r@{rev}" for name, rev in revisions.items()]
+    monkeypatch.setattr(engine.metadata, "requires", lambda name: pins)
+    monkeypatch.setattr(engine.metadata, "distribution", installed.__getitem__)
+    assert {c.name: c.ok for c in engine.check_versions()} == {
+        "tag": True, "commit": True, "moved": False, "wheel": False
+    }
 
 
 def test_bootstrap_is_idempotent():

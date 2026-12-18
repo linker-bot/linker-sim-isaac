@@ -16,10 +16,10 @@ computers without an NVIDIA GPU are not supported: for those there is
 [linker-sim-mujoco](https://github.com/linker-bot/linker-sim-mujoco), the same LW-v0 on the CPU with MuJoCo.
 
 Isaac Lab 3.0 is paired with the project's exact Newton 1.10 (a development commit),
-MuJoCo/MuJoCo-Warp 4.2.0, Warp 1.20.1 and Torch 2.11.0 pins. `pyproject.toml` declares the requirements and `uv.lock`
-records the resolved graph. Isaac Lab's Newton-native actuators and deformable-body path
-are not supported by the compatibility patches; LW-v0 uses rigid bodies and implicit
-actuators. Installing the package through a different project must preserve the Newton,
+MuJoCo/MuJoCo-Warp 4.2.0, Warp 1.20.1 and Torch 2.11.0 pins. `pyproject.toml` declares the
+requirements and `uv.lock` records the resolved graph. Isaac Lab's Newton-native actuators and
+deformable-body path are not supported by the compatibility patches; LW-v0 uses rigid bodies and
+implicit actuators. Installing the package through a different project must preserve the Newton,
 Warp and MuJoCo overrides; the task template provides them.
 
 LW-v0's files (the `linker-lw-v0` package) are installed with the project; the gallery
