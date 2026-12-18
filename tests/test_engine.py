@@ -49,12 +49,27 @@ def test_apply_after_isaac_labs_command_line():
 def test_patches_restore_the_names_isaac_lab_reads():
     out = run(
         "import linker_sim_isaac; linker_sim_isaac.bootstrap();"
-        "import newton, newton.actuators as a;"
+        "import newton, newton.actuators as a, newton.sensors as s;"
         "b = newton.ModelBuilder();"
         "print(a.Clamping is a.ClampingBase,"
-        " b._cloth_label is b.surface_label, b._soft_particle_end is b._volume_particle_end)"
+        " b._cloth_label is b.surface_label, b._soft_particle_end is b._volume_particle_end,"
+        " issubclass(s.SensorTiledCamera, s.SensorCamera))"
     )
-    assert out == "True True True"
+    assert out == "True True True True"
+
+
+def test_patches_accept_isaac_labs_contact_arguments():
+    """Newton 1.6's contact force request and soft contact margin, as Isaac Lab 3.0 passes them."""
+    out = run(
+        "import linker_sim_isaac; linker_sim_isaac.bootstrap();"
+        "import newton; b = newton.ModelBuilder(); b.add_body(mass=1.0);"
+        "b.request_contact_attributes('force'); m = b.finalize(device='cpu');"
+        "c = newton.Contacts(8, 0, device='cpu',"
+        " requested_attributes=m.get_requested_contact_attributes());"
+        "p = newton.CollisionPipeline(m, broad_phase='explicit', soft_contact_margin=0.02);"
+        "print(c.force, c.rigid_contact_max, p.soft_contact_gap)"
+    )
+    assert out == "None 8 0.02"
 
 
 def test_bootstrap_is_idempotent():
@@ -63,8 +78,9 @@ def test_bootstrap_is_idempotent():
         "linker_sim_isaac.bootstrap(); linker_sim_isaac.bootstrap(); print(engine.applied())"
     )
     assert out == (
-        "['actuator_clamping_alias', 'deformable_label_aliases', 'viewer_image_logger',"
-        " 'viewer_unchanged_colors']"
+        "['actuator_clamping_alias', 'deformable_label_aliases', 'soft_contact_margin_alias',"
+        " 'contact_force_requests', 'contact_sensor_forces', 'tiled_camera_sensor',"
+        " 'viewer_image_logger', 'viewer_unchanged_colors']"
     )
 
 

@@ -12,13 +12,14 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{name = "Ryan Zhou"}]
 # The engine is pinned exactly; see src/linker_sim_isaac/engine.py for why it differs from
-# the Newton version Isaac Lab 3.0 was released with.
+# the Newton version Isaac Lab 3.0 was released with. Newton is a commit of
+# newton-physics/newton#6147 (MuJoCo 4.2), which no Newton release includes yet.
 dependencies = [
     "isaaclab==3.0.0",
-    "newton[sim]==1.8.0",
-    "mujoco==3.17.0",
-    "mujoco-warp==3.17.0",
-    "warp-lang==1.17.0",
+    "newton[sim] @ git+https://github.com/newton-physics/newton@dbba5bd94cf10e3a68d162abbf340aae617eeefe",
+    "mujoco==4.2.0",
+    "mujoco-warp==4.2.0",
+    "warp-lang==1.20.1",
     "torch==2.11.0",
     "torchvision==0.26.0",
     "gymnasium>=1",
@@ -29,7 +30,7 @@ dependencies = [
     # LW-v0's robot files (data only), from linker-sim-assets at a release tag; converted to
     # USD on first use (linker_sim_isaac.assets).
     "linker-lw-v0 @ git+https://github.com/linker-bot/linker-sim-assets@v2.0.0",
-    "mujoco-usd-converter==0.9.1",
+    "mujoco-usd-converter==0.11.0",
 ]
 
 [project.scripts]
@@ -50,8 +51,14 @@ environments = [
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
     "sys_platform == 'linux' and platform_machine == 'aarch64'",
 ]
-# Isaac Lab 3.0 requires newton[sim]==1.6.1; replace that requirement with our engine.
-override-dependencies = ["newton[sim]==1.8.0"]
+# Isaac Lab 3.0 requires newton[sim]==1.6.1 and warp-lang==1.17.0, and mujoco-usd-converter 0.11
+# mujoco-core<4.2; replace those requirements with our engine. The converter needs no change
+# for MuJoCo 4.2 models without capstan tendons (newton-physics/mujoco-usd-converter#171).
+override-dependencies = [
+    "newton[sim] @ git+https://github.com/newton-physics/newton@dbba5bd94cf10e3a68d162abbf340aae617eeefe",
+    "warp-lang==1.20.1",
+    "mujoco-core==4.2.0",
+]
 
 [[tool.uv.index]]
 name = "pytorch-cu130"

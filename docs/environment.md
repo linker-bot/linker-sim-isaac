@@ -19,8 +19,8 @@ last step and shutdown, the example prints `Completed 600 steps; policy observat
 The 52 values are joint positions and velocities for both arm and hand units.
 
 Import linker-sim-isaac before Isaac Lab: `linker_sim_isaac.workstation` (and `arm`, `hand`) call
-`linker_sim_isaac.bootstrap()`, which prepares the pinned physics engine (Newton 1.8 with
-MuJoCo-Warp 3.17, newer than the one Isaac Lab 3.0 was released with) and must run before
+`linker_sim_isaac.bootstrap()`, which prepares the pinned physics engine (Newton 1.10 with
+MuJoCo-Warp 4.2, newer than the one Isaac Lab 3.0 was released with) and must run before
 Isaac Lab's simulation modules are imported. The first run converts LW-v0's files to USD
 (about a second, cached in `~/.cache/linker-sim-isaac/usd/`) and compiles GPU kernels (about a
 minute, cached too).

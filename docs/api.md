@@ -55,7 +55,7 @@ with launch_simulation(cfg, {"headless": True}):
 
 ### `bootstrap()`
 
-Prepares the pinned physics engine (Newton 1.8 with MuJoCo-Warp 3.17) for Isaac Lab 3.0.
+Prepares the pinned physics engine (Newton 1.10 with MuJoCo-Warp 4.2) for Isaac Lab 3.0.
 Call it before importing Isaac Lab; it raises if Isaac Lab's simulation modules are already
 imported (Isaac Lab's own command line, `isaaclab train`, may be imported first). Calling it
 again after a successful call does nothing. If a patch fails, repair the environment and
