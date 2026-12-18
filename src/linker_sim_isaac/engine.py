@@ -1,12 +1,14 @@
 """The physics engine linker-sim-isaac runs on, and the glue Isaac Lab 3.0 needs to run on it.
 
-Isaac Lab 3.0 was released against Newton 1.6.1. linker-sim-isaac pins Newton 1.8.0 with
-MuJoCo-Warp 3.17 (exact versions: this package's requirements in ``pyproject.toml``),
-because LW-v0 depends on physics added after 1.6, such as the implicit gyroscopic
-term for free objects.
+Isaac Lab 3.0 was released against Newton 1.6.1 and Warp 1.17. linker-sim-isaac pins Newton
+1.10 (a development commit: no Newton release supports MuJoCo 4.2 yet) with MuJoCo and
+MuJoCo-Warp 4.2 and Warp 1.20 (exact versions: this package's requirements in
+``pyproject.toml``), because LW-v0 depends on physics added after 1.6, such as the implicit
+gyroscopic term for free objects.
 
-Newton 1.8 removed or renamed a few things Isaac Lab 3.0 still uses, and changed one
-viewer interface Isaac Lab's Newton viewer wraps; its viewer also spends most of each frame
+Newton 1.8 to 1.10 removed or renamed a few things Isaac Lab 3.0 still uses (aliases, the
+soft contact margin, the way contact forces are requested and read), and changed one viewer
+interface Isaac Lab's Newton viewer wraps; its viewer also spends most of each frame
 re-reading unchanged shape colours. Each is patched by one function below, applied by
 :func:`apply` (called by ``linker_sim_isaac.bootstrap()``) before the rest of Isaac Lab is
 imported. Nothing here changes numerical behaviour. Only what
@@ -15,12 +17,13 @@ rigid-body scenes such as LW-v0 need is patched: Isaac Lab's deformable bodies
 
 This module also holds the checks ``linker-sim-isaac doctor`` runs.
 
-Delete the patches when an Isaac Lab release depends on Newton >= 1.8.
+Delete the patches when an Isaac Lab release depends on Newton >= 1.10.
 """
 
 from __future__ import annotations
 
 import importlib.metadata as metadata
+import json
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -66,14 +69,187 @@ def _deformable_label_aliases() -> None:
             setattr(newton.ModelBuilder, old_attr, property(lambda b, a=new_attr: getattr(b, a)))
 
 
+def _soft_contact_margin_alias() -> None:
+    """Isaac Lab 3.0 passes ``CollisionPipeline(soft_contact_margin=...)``.
+
+    ``NewtonCollisionPipelineCfg`` always passes it (default 0.01 m). Newton 1.8 accepted it as
+    a deprecated alias of ``soft_contact_gap``; Newton 1.9 removed the alias. It is restored:
+    the value is passed as ``soft_contact_gap``. It applies to particle contacts only.
+    """
+    import inspect
+
+    import newton
+
+    init = newton.CollisionPipeline.__init__
+    if "soft_contact_margin" in inspect.signature(init).parameters:
+        raise RuntimeError("CollisionPipeline takes soft_contact_margin; the patch is not needed")
+
+    def __init__(self, *args, soft_contact_margin=None, **kwargs):
+        if soft_contact_margin is not None:
+            kwargs.setdefault("soft_contact_gap", soft_contact_margin)
+        init(self, *args, **kwargs)
+
+    newton.CollisionPipeline.__init__ = __init__
+
+
+def _contact_force_requests() -> None:
+    """Isaac Lab 3.0 asks Newton for contact forces with Newton 1.6's contact attribute requests.
+
+    ``NewtonManager.start_simulation`` calls ``ModelBuilder.request_contact_attributes`` on
+    every model, also without a contact sensor; contacts are allocated with
+    ``Contacts(requested_attributes=Model.get_requested_contact_attributes())``, and a contact
+    sensor created after the solver checks ``Contacts.force``. Newton 1.9 removed all three:
+    contact forces are a solver observable (``SolverBase.ObservableKind.CONTACT_F``) now, which
+    :func:`_contact_sensor_forces` requests. The request is accepted and dropped, and
+    ``Contacts.force`` is the observable a step fills, ``None`` until one is requested.
+    """
+    import newton
+
+    if hasattr(newton.ModelBuilder, "request_contact_attributes"):
+        raise RuntimeError("ModelBuilder.request_contact_attributes exists; patch not needed")
+
+    def request_contact_attributes(self, *attributes: str) -> None:
+        if set(attributes) - {"force"}:
+            raise ValueError(f"contact attributes {attributes}: only 'force' is supported")
+
+    init = newton.Contacts.__init__
+
+    def __init__(self, *args, requested_attributes=(), **kwargs):
+        init(self, *args, **kwargs)
+
+    def force(self):
+        observables = getattr(self, "_linker_sim_isaac_observables", None)
+        return None if observables is None else observables.contact_f
+
+    newton.ModelBuilder.request_contact_attributes = request_contact_attributes
+    newton.Model.get_requested_contact_attributes = lambda self: ()
+    newton.Contacts.__init__ = __init__
+    newton.Contacts.force = property(force)
+
+
+def _contact_sensor_forces() -> None:
+    """Isaac Lab 3.0's contact sensors read forces the way Newton 1.6 reported them.
+
+    ``NewtonManager._update_sensors`` calls ``solver.update_contacts`` after the step and
+    ``SensorContact.update(state, contacts)``; Newton 1.9 computes contact forces only in a step
+    that is given an ``observables`` container requesting ``CONTACT_F``, and
+    ``SensorContact.update`` requires that container. Once a contact sensor exists, the
+    container is allocated with the contacts (``_initialize_contacts``, before CUDA graph
+    capture), passed to every solver step, and handed to the sensors. A sensor added after the
+    graph was captured allocates it then and has the graph captured again. Without a contact
+    sensor nothing changes.
+
+    Supported with Newton's collision pipeline, as LW-v0 runs
+    (``MJWarpSolverCfg(use_mujoco_contacts=False)``). With MuJoCo's own contacts the solver
+    step gets no contacts to fill, so the first sensor update raises instead of reading none.
+
+    Unlike the Newton aliases this one changes Isaac Lab code, so it imports Isaac Lab's
+    Newton manager; it runs after the aliases that module needs.
+    """
+    from isaaclab_newton.physics.newton_manager import NewtonManager
+    from newton.solvers import SolverBase
+
+    initialize_contacts = NewtonManager._initialize_contacts.__func__
+
+    def _initialize_contacts(cls) -> None:
+        initialize_contacts(cls)
+        contacts = NewtonManager._contacts
+        if cls._report_contacts and contacts is not None and contacts.force is None:
+            contacts._linker_sim_isaac_observables = cls._solver.observables(
+                {SolverBase.ObservableKind.CONTACT_F}, contacts=contacts
+            )
+            if cls._graph is not None:  # captured without them
+                cls._invalidate_graph()
+
+    def _step_solver(cls, state_0, state_1, control, contacts, substep_dt) -> None:
+        observables = getattr(contacts, "_linker_sim_isaac_observables", None)
+        cls._solver.step(state_0, state_1, control, contacts, substep_dt, observables=observables)
+
+    def _update_sensors(cls, contacts) -> None:
+        for sensor in cls._newton_frame_transform_sensors:
+            sensor.update(cls.backend.state_0)
+        for sensor in cls._newton_imu_sensors:
+            sensor.update(cls.backend.state_0)
+        if cls._report_contacts:
+            contacts = contacts if contacts is not None else cls._contacts
+            observables = getattr(contacts, "_linker_sim_isaac_observables", None)
+            if observables is None:
+                raise RuntimeError(
+                    "contact sensors need Newton's collision pipeline on this engine "
+                    "(MJWarpSolverCfg(use_mujoco_contacts=False)); see linker_sim_isaac.engine"
+                )
+            for sensor in cls._newton_contact_sensors.values():
+                sensor.update(cls.backend.state_0, contacts, observables=observables)
+
+    NewtonManager._initialize_contacts = classmethod(_initialize_contacts)
+    NewtonManager._step_solver = classmethod(_step_solver)
+    NewtonManager._update_sensors = classmethod(_update_sensors)
+
+
+def _tiled_camera_sensor() -> None:
+    """Isaac Lab 3.0's Newton Warp renderer draws cameras with ``newton.sensors.SensorTiledCamera``.
+
+    Newton 1.7 deprecated it in favour of ``SensorCamera``, Newton 1.9 removed it. It is
+    restored as a ``SensorCamera`` with what the renderer uses of the old class: ``model``,
+    ``utils`` (the ray helpers and the default light are ``SensorCamera``'s own methods now),
+    and ``update`` with Newton 1.8's array layouts for one camera per world, as the renderer
+    passes them: transforms ``(1, worlds)``, rays ``(1, height, width, 2)``, images ``(worlds,
+    1, height, width)``. ``SensorCamera`` renders view ``i`` from world ``i`` with the same
+    memory viewed as ``(worlds,)``, ``(height, width, 1, 2)`` and ``(worlds, height, width)``.
+    Rays from the helpers already have the new layout; the helpers, static methods of
+    ``SensorCamera`` now, make them on the model's device as the old ``utils`` did.
+    ``kernel_block_dim`` is dropped: ``SensorCamera`` chooses its own launch size. The images
+    are the same as on Newton 1.8.
+    """
+    import functools
+
+    import newton.sensors
+
+    if hasattr(newton.sensors, "SensorTiledCamera"):
+        raise RuntimeError("newton.sensors.SensorTiledCamera exists; the patch is not needed")
+
+    class Utils:
+        """The old ``SensorTiledCamera.utils``: the camera's helpers, rays on its model's device."""
+
+        def __init__(self, camera):
+            self._camera = camera
+
+        def __getattr__(self, name):
+            helper = getattr(self._camera, name)
+            if name.startswith("compute_camera_rays"):
+                return functools.partial(helper, device=self._camera.model.device)
+            return helper
+
+    class SensorTiledCamera(newton.sensors.SensorCamera):
+        def __init__(self, model, **kwargs):
+            super().__init__(model, **kwargs)
+            self.model = model
+            self.utils = Utils(self)
+
+        def update(self, state, camera_transforms, camera_rays, *, kernel_block_dim=None, **kwargs):
+            if camera_transforms.shape[0] != 1:
+                raise ValueError("SensorTiledCamera: one camera per world only")
+            images = {n: a for n, a in kwargs.items() if n.endswith("_image") and a is not None}
+            for name, image in images.items():  # (worlds, 1, height, width)
+                if image.shape[1] != 1:
+                    raise ValueError(f"SensorTiledCamera: {name}: one camera per world only")
+                kwargs[name] = image.reshape((image.shape[0], *image.shape[2:]))
+            size = next((tuple(a.shape[2:]) for a in images.values()), None)
+            if size is not None and camera_rays.shape[:3] == (1, *size):  # (1, height, width, 2)
+                camera_rays = camera_rays.reshape((*size, 1, 2))
+            super().update(state, camera_transforms.reshape((-1,)), camera_rays, **kwargs)
+
+    newton.sensors.SensorTiledCamera = SensorTiledCamera
+
+
 def _viewer_image_logger() -> None:
     """Isaac Lab's Newton viewer wraps the image logger's ``draw()`` with Newton 1.6's signature.
 
     ``_NewtonViewerUIMixin._patch_image_logger`` replaces ``draw`` by a function taking no
-    arguments, which calls the original without any; Newton 1.8 calls
+    arguments, which calls the original without any; Newton 1.8 and later call
     ``draw(ui, sidebar_width_px=...)``, so every frame of a viewer window raises a
     ``TypeError``. The replacement keeps the wrapper's other change (Newton's own "Logged
-    Images" sidebar section stays hidden) and leaves ``draw`` to Newton 1.8, which places
+    Images" sidebar section stays hidden) and leaves ``draw`` to Newton, which places
     image windows clear of the sidebar itself. Only the first size of Isaac Lab's
     streaming-camera window is lost.
 
@@ -130,6 +306,10 @@ def _viewer_unchanged_colors() -> None:
 _PATCHES = (
     _actuator_clamping_alias,
     _deformable_label_aliases,
+    _soft_contact_margin_alias,
+    _contact_force_requests,
+    _contact_sensor_forces,
+    _tiled_camera_sensor,
     _viewer_image_logger,
     _viewer_unchanged_colors,
 )
@@ -189,7 +369,9 @@ class Check:
 
 
 def check_versions() -> list[Check]:
-    """Every package linker-sim-isaac pins is installed at the pinned version."""
+    """Every package linker-sim-isaac pins is installed at the pinned version; one pinned to a
+    git revision (``name @ git+URL@revision``) from that revision, one pinned to another URL
+    from that URL."""
     from packaging.requirements import Requirement
 
     checks = []
@@ -197,13 +379,26 @@ def check_versions() -> list[Check]:
         req = Requirement(line)
         if req.marker is not None and not req.marker.evaluate({"extra": ""}):
             continue
+        git = req.url is not None and req.url.startswith("git+")
+        need = req.url.rpartition("@")[2] if git else req.url or str(req.specifier)
         try:
-            installed = metadata.version(req.name)
+            dist = metadata.distribution(req.name)
         except metadata.PackageNotFoundError:
-            checks.append(Check(req.name, False, f"not installed (need {req.specifier})"))
+            checks.append(Check(req.name, False, f"not installed (need {need})"))
             continue
-        ok = req.specifier.contains(installed, prereleases=True)
-        checks.append(Check(req.name, ok, f"{installed}" + ("" if ok else f" (need {req.specifier})")))
+        direct = json.loads(dist.read_text("direct_url.json") or "{}")
+        if git:
+            vcs = direct.get("vcs_info", {})
+            ok = need in (vcs.get("requested_revision"), vcs.get("commit_id"))
+            commit = vcs.get("commit_id")
+            installed = dist.version + (f" @ {commit[:12]}" if commit else ", not from git")
+        elif req.url:
+            ok = direct.get("url") == req.url
+            installed = f"{dist.version} from {direct.get('url', 'an index')}"
+        else:
+            installed = dist.version
+            ok = req.specifier.contains(installed, prereleases=True)
+        checks.append(Check(req.name, ok, installed + ("" if ok else f" (need {need})")))
     return checks
 
 

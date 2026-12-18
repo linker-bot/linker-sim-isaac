@@ -26,8 +26,12 @@ environments = [
     "sys_platform == 'linux' and platform_machine == 'aarch64'",
 ]
 # linker-sim-isaac pins a newer physics engine than Isaac Lab 3.0 asks for (see linker-sim-isaac's
-# pyproject.toml); a project depending on linker-sim-isaac repeats this override.
-override-dependencies = ["newton[sim]==1.8.0"]
+# pyproject.toml); a project depending on linker-sim-isaac repeats these overrides.
+override-dependencies = [
+    "newton[sim] @ git+https://github.com/newton-physics/newton@dbba5bd94cf10e3a68d162abbf340aae617eeefe",
+    "warp-lang==1.20.1",
+    "mujoco-core==4.2.0",
+]
 # A pre-release that LW-v0's USD conversion needs; uv allows pre-releases of indirect
 # dependencies only when the project names them.
 constraint-dependencies = ["tinyobjloader>=2.0.0rc13"]
