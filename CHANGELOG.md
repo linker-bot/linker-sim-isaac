@@ -5,7 +5,7 @@ what [docs/api.md](docs/api.md) lists. A change that breaks it is a new major ve
 removal first warns for one minor release, and a new version of LW-v0's files is a new minor
 version.
 
-## Unreleased
+## 2.3.0 (2026-12-21)
 
 - **LW-v0's files: `linker-lw-v0` 3.0.0** (linker-sim-assets 3.0.0; `pyproject.toml` pins the tag
   `v3.0.0`; was 2.0.0).
@@ -42,6 +42,8 @@ version.
   the objects became condim 6 in Newton; condim 4, as `MATERIAL` says, has none. Contacts were
   unchanged (a zero rolling coefficient drops the rows). Object files cached by earlier versions
   are written again (their names include the file format).
+## 2.2.0 (2026-12-17)
+
 - **Gallery entry `stool-assembly` 0.2.0:** the recorded run is re-recorded with the current
   controller on linker-lw-v0 2.0.0 (`whole_replay.npz` in `fabrica_stool.tar.gz`, 365 s; was
   `trial03_replay.npz` on 1.x's O6), and the quoted rates are measured again on it, with the
