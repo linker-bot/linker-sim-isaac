@@ -48,7 +48,7 @@ back to the Git URL and tag in the original template after that tag appears in t
 [repository's tags](https://github.com/linker-bot/linker-sim-isaac/tags), then run `uv sync`
 and commit the updated `pyproject.toml` and `uv.lock`.
 
-The task project repeats the Newton override needed by Isaac Lab 3.0 and a
+The task project repeats the Newton, Warp and MuJoCo overrides needed by Isaac Lab 3.0 and a
 `tinyobjloader` prerelease constraint. Keep those when renaming the template. It resolves
 its own versions of unpinned dependencies; commit its generated `uv.lock`, then use
 `uv sync --locked` on other machines. The main project's lock and dev dependencies are

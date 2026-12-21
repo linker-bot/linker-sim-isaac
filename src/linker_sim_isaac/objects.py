@@ -66,6 +66,11 @@ torsional friction.
 """
 
 
+_FORMAT = 2
+"""What ``write_usd`` writes, as part of a file's name: changed when the files change, so that
+files written before are not reused (2: no rolling friction coefficient)."""
+
+
 def load_mesh(path: str | Path, scale: float = 1.0) -> list[Part]:
     """Read a mesh file (STL, OBJ, PLY, ...) as a single part. Units: metres after ``scale``."""
     import trimesh
@@ -139,7 +144,7 @@ def write_usd(
         body = (mass, com, principal, axes)
 
     key = ["fixed"] if body is None else [mass, com.tolist(), inertia.tolist()]
-    digest = hashlib.sha256(json.dumps([*key, MATERIAL, visual is not None]).encode())
+    digest = hashlib.sha256(json.dumps([_FORMAT, *key, MATERIAL, visual is not None]).encode())
     for vertices, faces in [*parts, *([visual] if visual is not None else [])]:
         digest.update(np.ascontiguousarray(vertices, dtype=np.float64).tobytes())
         digest.update(np.ascontiguousarray(faces, dtype=np.int64).tobytes())
@@ -269,11 +274,11 @@ def _write_stage(path, parts, body, visual=None) -> None:
     physics_material.CreateStaticFrictionAttr(m["friction"])
     physics_material.CreateDynamicFrictionAttr(m["friction"])
     physics_material.CreateRestitutionAttr(0.0)
-    for name, value in (
-        ("newton:torsionalFriction", m["torsional_friction"]),
-        ("newton:rollingFriction", m["rolling_friction"]),
-    ):
-        material.GetPrim().CreateAttribute(name, Sdf.ValueTypeNames.Float).Set(value)
+    # Not the rolling friction: Newton reads an authored coefficient as "this surface has
+    # rolling friction", which would make the surface condim 6. Condim 4 has none.
+    material.GetPrim().CreateAttribute("newton:torsionalFriction", Sdf.ValueTypeNames.Float).Set(
+        m["torsional_friction"]
+    )
 
     for i, (vertices, faces) in enumerate(parts):
         faces = np.asarray(faces, dtype=np.int32).reshape(-1, 3)
