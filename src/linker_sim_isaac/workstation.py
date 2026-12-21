@@ -120,7 +120,7 @@ def _palm_offset(assembly: str) -> tuple[float, float, float]:
 
 def hand_joints(side: str, assembly: str = assets.NAME) -> tuple[str, ...]:
     """The driven hand joints of one unit, in the motor's shaft order: :data:`HAND_JOINTS` for
-    LW-v0, the O30's 20 for ``lw_v0_o30`` (all of its joints)."""
+    LW-v0, the O30's 20 for ``lw_v0_o30`` (its rubber pads' 20 spring joints are passive)."""
     return HAND_JOINTS[side] if assembly == assets.NAME else assets.motor(side, assembly)["shafts"]
 
 

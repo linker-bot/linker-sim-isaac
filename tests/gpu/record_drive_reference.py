@@ -7,7 +7,8 @@ hand motor ``geared-shaft-v1``), ported to linker-sim-isaac and to whichever mot
 ``motor.yaml`` names; the script is unchanged: 2 environments for 6 s; arm sinusoids about home
 and a 0.1 rad J1 step at 2 s that drives the arm into its torque guard, then holding; the hand
 closing so the thumb loads against the index, opening, pinching, opposing the thumb, and from
-3 s closing again and pressing thumb against index until its drives reach their guard. The arms
+3 s closing again and pressing thumb against index (from LW-v0 2.3.0 on, the motor stalls below the
+hand's guard). The arms
 take Hermite points with velocities (``stream="points_velocity"``, no interpolation, no limits).
 
 Per physics step and side: the measured joint state the guards read, the arm reference
@@ -40,7 +41,7 @@ HAND_SCRIPT = [
     (1.25, (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)),  # open
     (1.9, (0.37, 1.04, 0.85, 0.0, 0.0, 0.0)),  # pinch
     (2.6, (0.0, 1.04, 0.0, 0.0, 0.0, 0.0)),  # thumb oppose
-    (3.0, (0.45, 1.2, 1.45, 1.45, 1.45, 1.45)),  # close and keep pressing: the drives reach the guard
+    (3.0, (0.45, 1.2, 1.45, 1.45, 1.45, 1.45)),  # close and keep pressing
 ]
 PRESS_FROM = 3.0  # s: the pressing phase, where engines part (contact decides the thumb's position)
 

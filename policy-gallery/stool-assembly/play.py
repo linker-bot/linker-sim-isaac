@@ -122,16 +122,25 @@ def load_replay(files) -> dict:
 # ---------------------------------------------------------------------------- environment
 
 
+STOOL_SOLVER = {"integrator": "implicitfast", "impratio": 10.0}
+"""The stool scene's solver options: linker-lw-v0 2.0.0's, not LW-v0's own (the discrete integrator
+and impratio 1000 from 2.3.0 on). The controller was tuned on them, while a held foot still slipped
+in the hand; under LW-v0's options the feet are held firmly and the controller does not fit them
+yet. The other gallery entries use LW-v0's options."""
+
+
 def env_cfg(layout, visuals, masses, viewer: bool = True) -> workstation.LWv0EnvCfg:
     """One LW-v0 environment, its default actions (both arms and hands), the nine parts at
-    their places on the table, the solver sized for their contacts (as the controller was
-    developed with), and the viewer."""
+    their places on the table, the solver sized for their contacts and with :data:`STOOL_SOLVER`
+    (as the controller was developed with), and the viewer."""
     from linker_sim_isaac import objects
 
     cfg = workstation.LWv0EnvCfg()
     cfg.scene.num_envs = 1
     cfg.sim.physics.solver_cfg.nconmax = 2048
     cfg.sim.physics.solver_cfg.njmax = 8192
+    cfg.sim.physics.solver_cfg.integrator = STOOL_SOLVER["integrator"]
+    cfg.sim.physics.solver_cfg.impratio = STOOL_SOLVER["impratio"]
     cfg.sim.render_interval = physics.DECIMATION * RENDER_EVERY  # live modes; replay renders itself
     for name in controller.NAMES:
         position, quat_wxyz = layout.place(name)

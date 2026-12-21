@@ -24,7 +24,7 @@ cd linker-sim-isaac
 
 如果安装程序刚装好 uv，在当前终端运行 `source ~/.local/bin/env`。以下命令从克隆的仓库根目录执行；如果另开终端，请先回到这个目录。
 
-LW-v0 的机器人模型文件随安装一起装好：来自 [linker-sim-assets](https://github.com/linker-bot/linker-sim-assets) 的软件包 `linker-lw-v0`，版本标签 `v2.0.0`（包含 LW-v0 与配 O30 灵巧手的 LW-v0；O6 使用手部电机模型 `geared-shaft-v2`）。
+LW-v0 的机器人模型文件随安装一起装好：来自 [linker-sim-assets](https://github.com/linker-bot/linker-sim-assets) 的软件包 `linker-lw-v0`，版本标签 `v3.0.0`（包含 LW-v0 与配 O30 灵巧手的 LW-v0，O30 指尖带橡胶垫；O6 使用手部电机模型 `geared-shaft-v2`）。
 
 ## 2. 检查
 

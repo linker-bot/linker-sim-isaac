@@ -7,7 +7,8 @@
 joints following sinusoids near home as Hermite points with velocities, then a 0.1 rad step
 of J1 that drives the PD torque into the arm's torque guard; the hands closing (the thumb
 loads against the index finger), opening, pinching, opposing the thumb, then closing again
-and pressing until the thumb-yaw drive reaches the hand's torque guard.
+and pressing (under LW-v0 2.0.0's physics the thumb-yaw drive reached the hand's torque guard;
+from 2.3.0 on the motor stalls at 35 % of it).
 
 Per physics step it holds what the drives read (measured joint positions and velocities)
 and wrote (the arm reference, the requested and the guarded position targets of both); the
@@ -128,7 +129,9 @@ def test_torque_guard_reproduces_the_hand_targets(side):
         1,
     )
     torch.testing.assert_close(targets, expected, rtol=0, atol=0)
-    assert ref(side, "hand_guard").any(), "the reference must exercise the hand's torque guard"
+    # From LW-v0 2.3.0's physics on, the press stays below the hand's guard (at 35 % of its torque
+    # limit): geared-shaft-v2's motor stalls first. The guard kernel is exercised by the arm's reference.
+    assert not ref(side, "hand_guard").any()
 
 
 def test_reference_gains_are_lw_v0s():

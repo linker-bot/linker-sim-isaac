@@ -7,6 +7,23 @@ version.
 
 ## Unreleased
 
+- **LW-v0's files: `linker-lw-v0` 3.0.0** (linker-sim-assets 3.0.0; `pyproject.toml` pins the tag
+  `v3.0.0`; was 2.0.0).
+  It changes LW-v0's physics twice. 2.3.0, both stations: the discrete integrator and `impratio`
+  1000, so a held object no longer slips when the arm accelerates; the O30's drives hold at most
+  1.15 times their torque budget plus 1 N·m (was 12 times) and its hands' friction is 1.5 (was 4).
+  3.0.0, the O30: rubber fingertip pads, each four passive spring joints and rows of contact
+  spheres, and a thin rubber layer's contact law on the rest of the hand. Each O30 hand has 20
+  driven and 20 pad joints (the station with O30 hands 94 joints, was 54); the hand action selects
+  the driven ones by name (`motor.yaml` `shafts`), as before.
+- **The drive recording is recorded again** on LW-v0 3.0.0
+  (`tests/data/drive_reference.npz`, same script). The hands' press no longer reaches their torque
+  guard: `geared-shaft-v2`'s motor stalls at 35 % of it.
+- **Gallery entry `stool-assembly` keeps linker-lw-v0 2.0.0's solver options on its own scene**
+  (`STOOL_SOLVER` in its `play.py`: implicit-fast, `impratio` 10). Its controller was tuned while a
+  held foot slipped in the hand; under LW-v0's new options the feet are held firmly and the
+  controller does not fit them yet. The other gallery entries run LW-v0's options. The
+  `ycb-grasp` policies are still the ones trained before 2.3.0.
 - **Engine: MuJoCo and MuJoCo-Warp 4.2** (were 3.17), on Newton 1.10 (a development commit, the one
   that updates Newton to MuJoCo 4.2: newton-physics/newton#6147; was 1.8.0), Warp 1.20.1 (was
   1.17.0) and mujoco-usd-converter 0.11.0 (was 0.9.1). `pyproject.toml` overrides Isaac Lab 3.0's

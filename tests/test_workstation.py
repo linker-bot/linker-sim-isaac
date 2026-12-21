@@ -69,7 +69,7 @@ def test_env_cfg(ws):
     assert cfg.decimation == 8 and cfg.sim.render_interval == 8
     assert cfg.sim.use_newton_actuators is False
     solver = cfg.sim.physics.solver_cfg
-    assert (solver.iterations, solver.ls_iterations, solver.cone, solver.impratio) == (30, 50, "elliptic", 10.0)
+    assert (solver.iterations, solver.ls_iterations, solver.cone, solver.impratio) == (30, 50, "elliptic", 1000.0)
     assert (solver.nconmax, solver.njmax, solver.enable_multiccd) == (256, 512, True)
     assert solver.use_mujoco_contacts is False and cfg.sim.physics.collision_cfg is not None
     for side in ws.SIDES:
