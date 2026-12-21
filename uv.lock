@@ -1103,8 +1103,8 @@ wheels = [
 
 [[package]]
 name = "linker-lw-v0"
-version = "2.0.0"
-source = { git = "https://github.com/linker-bot/linker-sim-assets?rev=v2.0.0#af3b8dd70f0fc5dc6a510af1f3331fb8d3c99967" }
+version = "3.0.0"
+source = { git = "https://github.com/linker-bot/linker-sim-assets?rev=v3.0.0#139eb74022e58d80b4ddc325cc9a623806a90933" }
 
 [[package]]
 name = "linker-sim-isaac"
@@ -1138,7 +1138,7 @@ dev = [
 requires-dist = [
     { name = "gymnasium", specifier = ">=1" },
     { name = "isaaclab", specifier = "==3.0.0" },
-    { name = "linker-lw-v0", git = "https://github.com/linker-bot/linker-sim-assets?rev=v2.0.0" },
+    { name = "linker-lw-v0", git = "https://github.com/linker-bot/linker-sim-assets?rev=v3.0.0" },
     { name = "mujoco", specifier = "==4.2.0" },
     { name = "mujoco-usd-converter", specifier = "==0.11.0" },
     { name = "mujoco-warp", specifier = "==4.2.0" },

@@ -257,14 +257,19 @@ comparing runs across GPUs.
 ## LW-v0's files
 
 The robot's files come from linker-sim-assets, installed with linker-sim-isaac as the data package
-`linker-lw-v0` from its release tag `v2.0.0` (`assemblies/lw_v0/` and its parts, and
+`linker-lw-v0` from its release tag `v3.0.0` (`assemblies/lw_v0/` and its parts, and
 `assemblies/lw_v0_o30/`, LW-v0 with O30 hands; MJCF and URDF;
-`linker_sim_isaac.assets.path("lw_v0.xml")`). linker-sim-assets 2.0.0 changed LW-v0's physics
-in one place, the O6: its motor model is `geared-shaft-v2` and its joint limits are softer
-(solimplimit 0.95); a policy trained on 1.x's O6 may grasp differently. linker-sim-assets keeps
-LW-v0 and LW-v0 with O30 hands the same robots throughout 2.x: the files' paths, the names of
-their bodies, joints, sites, cameras and drives, their physics, the controllers' constants, and
-the shape and place of their visual meshes. A 2.x release changes nothing that is simulated, so
-tasks and policies written for them keep working. A change to their physics or geometry comes
-only as a new robot or as linker-sim-assets 3.0.0, adopted in a linker-sim-isaac release of its
-own.
+`linker_sim_isaac.assets.path("lw_v0.xml")`). Since 2.0.0, which this product used before,
+linker-sim-assets changed the physics twice:
+- 2.3.0, both stations: the discrete integrator and `impratio` 1000, so that a held object no
+  longer slips when the arm accelerates; the O30's drives hold at most 1.15 times their torque
+  budget plus 1 N·m (was 12 times), and its hands' friction is 1.5 (was 4).
+- 3.0.0, the O30: rubber fingertip pads, each four passive spring joints and rows of contact
+  spheres, and a thin rubber layer's contact law on the rest of the hand. Each O30 hand has 20
+  driven joints and 20 pad joints; select the driven ones by name (`hand_joints`).
+
+A policy trained before 2.3.0 or 3.0.0 may grasp differently: evaluate it again. linker-sim-assets keeps LW-v0 and LW-v0 with O30 hands
+the same robots throughout 3.x: the files' paths, the names of their bodies, joints, sites,
+cameras and drives, their physics, the controllers' constants, and the shape and place of their
+visual meshes. A change to their physics or geometry comes only as a new robot or as
+linker-sim-assets 4.0.0, adopted in a linker-sim-isaac release of its own.

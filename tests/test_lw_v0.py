@@ -12,8 +12,8 @@ def test_physics_values():
     """The values LW-v0 was trained and verified with, as read from lw_v0.xml."""
     assert (physics.PHYSICS_HZ, physics.DECISION_HZ, physics.DECIMATION) == (480, 60, 8)
     assert physics.SOLVER == {
-        "integrator": "implicitfast", "solver": "Newton", "iterations": 30, "ls_iterations": 50,
-        "cone": "elliptic", "impratio": 10.0, "multiccd": True,
+        "integrator": "discrete", "solver": "Newton", "iterations": 30, "ls_iterations": 50,
+        "cone": "elliptic", "impratio": 1000.0, "multiccd": True,
     }
     assert physics.CAPACITY == {"nconmax": 256, "njmax": 512}
 
@@ -56,7 +56,7 @@ def test_scene_options_match_physics_module(scene):
     assert model.opt.ls_iterations == physics.SOLVER["ls_iterations"]
     assert model.opt.impratio == pytest.approx(physics.SOLVER["impratio"])
     assert model.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC
-    assert model.opt.integrator == mujoco.mjtIntegrator.mjINT_IMPLICITFAST
+    assert model.opt.integrator == mujoco.mjtIntegrator.mjINT_DISCRETE
 
 
 def test_scene_robot(scene):
