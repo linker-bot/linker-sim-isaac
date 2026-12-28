@@ -15,7 +15,7 @@ authors = [{name = "Ryan Zhou"}]
 # the Newton version Isaac Lab 3.0 was released with. Newton is a commit of
 # newton-physics/newton#6147 (MuJoCo 4.2), which no Newton release includes yet.
 dependencies = [
-    "isaaclab==3.0.0",
+    "isaaclab==3.1.0",
     "newton[sim] @ git+https://github.com/newton-physics/newton@dbba5bd94cf10e3a68d162abbf340aae617eeefe",
     "mujoco==4.2.0",
     "mujoco-warp==4.2.0",
